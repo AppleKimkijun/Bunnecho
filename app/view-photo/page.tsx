@@ -338,16 +338,22 @@ export default function ViewPhotoPage() {
               draggable={false}
             />
 
-            <button
-              type="button"
+            <a
+              href="/share-face"
+              target="_blank"
+              rel="noopener noreferrer"
               aria-label="Share Face"
-              onClick={() =>
-                window.open(
-                  "/share-face",
+              onClick={(event) => {
+                const popup = window.open(
+                  "",
                   "_blank",
-                  "noopener,noreferrer",
-                )
-              }
+                  `popup=yes,width=${Math.min(1440, window.screen.availWidth)},height=${Math.min(900, window.screen.availHeight)}`,
+                );
+                if (!popup) return;
+                popup.opener = null;
+                popup.location.replace("/share-face");
+                event.preventDefault();
+              }}
               className={`absolute h-auto ${IMAGE_BUTTON_CLASS}`}
               style={{
                 left: BOARD_LOGO_AREA.left,
@@ -361,7 +367,7 @@ export default function ViewPhotoPage() {
                 className="h-auto w-full select-none"
                 draggable={false}
               />
-            </button>
+            </a>
 
             <div
               className="absolute flex items-center justify-center "
