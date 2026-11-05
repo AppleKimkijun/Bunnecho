@@ -9,7 +9,9 @@ import {
 } from "react";
 import {
   createDefaultWindowLayouts,
+  clampLayout,
   DEFAULT_WINDOW_Z_ORDER,
+  REFERENCE_VIEWPORT,
   DESKTOP_WINDOW_TITLE_BAR_HEIGHT,
   DesktopWindow,
   type DesktopWindowId,
@@ -169,9 +171,6 @@ const PARTICLE_PRESETS: ParticlePreset[] = [
   },
 ];
 
-const DESKTOP_BG_URL = "/img/background/Desktop.png";
-const DESKTOP_LOGO_IMG = "/img/logo/로고 이미지.png";
-const CAMERA_TITLE_IMG = "/img/icon/1_카메라 창 이름.png";
 const CAMERA_CAPTURE_BTN_IMG = "/img/icon/1_카메라 버튼.png";
 
 function WindowTitleBarText({
@@ -196,14 +195,7 @@ function WindowTitleBarText({
  */
 const HOME_LAYOUT = {
   zIndex: {
-    background: 0,
-    desktopLogo: 10,
     windowBase: 20,
-  },
-  desktopLogo: {
-    top: "3rem",
-    left: "2rem",
-    width: "clamp(120px, 14vw, 220px)",
   },
 } as const;
 
@@ -493,6 +485,8 @@ export default function Home() {
   const [particleElapsedMs, setParticleElapsedMs] = useState(0);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const [isLayoutMounted, setIsLayoutMounted] = useState(false);
+  const [desktopScale, setDesktopScale] = useState(1);
+  const [desktopHeight, setDesktopHeight] = useState(REFERENCE_VIEWPORT.height);
   const [customWindowLayouts, setCustomWindowLayouts] = useState<Record<
     DesktopWindowId,
     WindowLayout
@@ -500,10 +494,12 @@ export default function Home() {
   const [windowZOrder, setWindowZOrder] = useState<DesktopWindowId[]>(
     DEFAULT_WINDOW_Z_ORDER,
   );
-  const windowLayouts = isLayoutMounted
-    ? (customWindowLayouts ??
-      createDefaultWindowLayouts(window.innerWidth, window.innerHeight))
-    : null;
+  const baseWindowLayouts = customWindowLayouts ?? createDefaultWindowLayouts(desktopHeight);
+  const windowLayouts = isLayoutMounted ? {
+    camera: clampLayout(baseWindowLayouts.camera, 280, 300, desktopHeight),
+    particle: clampLayout(baseWindowLayouts.particle, 260, 140, desktopHeight),
+    frame: clampLayout(baseWindowLayouts.frame, 260, 160, desktopHeight),
+  } : null;
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const particlePanelRef = useRef<HTMLDivElement | null>(null);
@@ -578,7 +574,17 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    const updateDesktopScale = () => {
+      const widthScale = window.innerWidth / REFERENCE_VIEWPORT.width;
+      const fitScale = Math.min(widthScale, window.innerHeight / 900);
+      const scale = (widthScale + fitScale) / 2;
+      setDesktopScale(scale);
+      setDesktopHeight(window.innerHeight / scale);
+    };
+    updateDesktopScale();
     setIsLayoutMounted(true);
+    window.addEventListener("resize", updateDesktopScale);
+    return () => window.removeEventListener("resize", updateDesktopScale);
   }, []);
 
   useEffect(() => {
@@ -630,11 +636,11 @@ export default function Home() {
       setCustomWindowLayouts((prev) => {
         const base =
           prev ??
-          createDefaultWindowLayouts(window.innerWidth, window.innerHeight);
+          createDefaultWindowLayouts(desktopHeight);
         return { ...base, [windowId]: layout };
       });
     },
-    [],
+    [desktopHeight],
   );
 
   const getWindowZIndex = useCallback(
@@ -927,6 +933,8 @@ export default function Home() {
       return;
     }
 
+    const captureScaleX = outWidth / viewportRect.width;
+    const captureScaleY = outHeight / viewportRect.height;
     const overlaySnapshot = overlayImageRefs.current
       .map((overlayImage) => {
         if (!overlayImage) {
@@ -935,10 +943,10 @@ export default function Home() {
 
         const rect = overlayImage.getBoundingClientRect();
         return {
-          x: rect.left - viewportRect.left,
-          y: rect.top - viewportRect.top,
-          width: rect.width,
-          height: rect.height,
+          x: (rect.left - viewportRect.left) * captureScaleX,
+          y: (rect.top - viewportRect.top) * captureScaleY,
+          width: rect.width * captureScaleX,
+          height: rect.height * captureScaleY,
         } satisfies OverlayRect;
       })
       .filter((item): item is OverlayRect => item !== null);
@@ -959,9 +967,9 @@ export default function Home() {
         }
 
         return {
-          x: rect.left - viewportRect.left + rect.width / 2,
-          y: rect.top - viewportRect.top + rect.height / 2,
-          sizePx: Math.max(rect.width, rect.height),
+          x: (rect.left - viewportRect.left + rect.width / 2) * captureScaleX,
+          y: (rect.top - viewportRect.top + rect.height / 2) * captureScaleY,
+          sizePx: Math.max(rect.width * captureScaleX, rect.height * captureScaleY),
           rotationDeg,
           opacity,
           color,
@@ -1231,44 +1239,55 @@ export default function Home() {
   );
 
   return (
-    <main className="fixed inset-0 h-[100dvh] w-full overflow-hidden text-neutral-900">
+    <main className="fixed inset-0 h-[100dvh] w-full overflow-hidden bg-white text-neutral-900">
       <div
-        className="pointer-events-none absolute inset-0 select-none"
+        className="absolute left-1/2 top-0 origin-top-left"
         style={{
-          zIndex: HOME_LAYOUT.zIndex.background,
-          backgroundImage: `url(${DESKTOP_BG_URL})`,
-          backgroundSize: "100% 100%",
-          backgroundPosition: "center",
-          backgroundRepeat: "no-repeat",
+          width: REFERENCE_VIEWPORT.width,
+          height: desktopHeight,
+          transform: `scale(${desktopScale}) translateX(-50%)`,
+          visibility: isLayoutMounted ? "visible" : "hidden",
         }}
-        aria-hidden
-      />
+      >
+      <div className="pointer-events-none absolute inset-x-0 top-0 grid grid-cols-3 items-center px-[25px] pt-[18px] text-[16px] font-semibold tracking-tight text-[#858585]">
+        <span>The Echo Callaing me</span>
+        <span className="text-center font-normal">Blushing Mood Makeup</span>
+        <span className="text-right">The Echo Callaing me</span>
+      </div>
 
-      <img
-        src={DESKTOP_LOGO_IMG}
-        alt="Bunnecho"
-        className="pointer-events-none absolute hidden h-auto md:block"
-        style={{
-          zIndex: HOME_LAYOUT.zIndex.desktopLogo,
-          top: HOME_LAYOUT.desktopLogo.top,
-          left: HOME_LAYOUT.desktopLogo.left,
-          width: HOME_LAYOUT.desktopLogo.width,
-        }}
-      />
+      <div className="pointer-events-none absolute left-[25px] top-[60px] flex h-[calc(33.6%-90px)] flex-col justify-center">
+        <p className="font-display-elegant text-[36px] font-semibold text-[#8d8a8a]">Bunnecho</p>
+        <h1 className="mt-1 text-[66px] leading-none font-semibold tracking-[-0.07em] text-[#cc93a6]">photo booth</h1>
+      </div>
+
+      <div className="pointer-events-none absolute left-[580px] top-[60px] flex h-[calc(33.6%-90px)] w-[182px] flex-col justify-center text-[#858585]">
+        <p className="text-xs">Experience</p>
+        <p className="mt-2 text-sm leading-[1.15]">Signature Frames<br />Playful Particles<br />Photo Capture</p>
+        <p className="mt-12 text-xs">Journey</p>
+        <p className="mt-2 text-sm leading-[1.15]">Capture<br />Send<br />Bunnecho Hideout</p>
+      </div>
+
+      <div className="pointer-events-none absolute right-[25px] top-[60px] flex h-[calc(33.6%-90px)] w-[632px] flex-col justify-center text-[#777]">
+        <p className="text-sm">Description</p>
+        <p className="mt-2 text-[16px] leading-[1.32]">
+          Capture a moment of your own with Bunnecho&apos;s signature frames and playful particles. Choose your favorite details, take a photo, and press &apos;Send&apos; to step into Bunnecho&apos;s little hideout.
+        </p>
+        <p className="mt-5 text-[16px] leading-[1.32]">
+          Bunnecho is a cozy little space to pause and unwind from the rush of everyday life. A place where shy excitement and small moments come together to tell your own story. Step into our little rabbit hole and make a moment of your own.
+        </p>
+      </div>
 
       {windowLayouts ? (
         <DesktopWindow
+          scale={desktopScale}
+          canvasHeight={desktopHeight}
           windowId="camera"
           layout={windowLayouts.camera}
           zIndex={getWindowZIndex("camera")}
           onFocus={() => bringWindowToFront("camera")}
           onLayoutChange={(layout) => updateWindowLayout("camera", layout)}
           titleBar={
-            <img
-              src={CAMERA_TITLE_IMG}
-              alt="Bunnecho"
-              className="h-5 w-auto"
-            />
+            <span className="font-display-elegant text-xl font-semibold text-[#8d8a8a]">Bunnecho</span>
           }
         >
             <div
@@ -1426,7 +1445,7 @@ export default function Home() {
                 <img
                   src={CAMERA_CAPTURE_BTN_IMG}
                   alt=""
-                  className="h-11 w-11 object-contain md:h-12 md:w-12"
+                  className="h-12 w-12 object-contain"
                 />
               </button>
             </div>
@@ -1435,6 +1454,8 @@ export default function Home() {
 
       {windowLayouts ? (
         <DesktopWindow
+          scale={desktopScale}
+          canvasHeight={desktopHeight}
           windowId="particle"
           layout={windowLayouts.particle}
           zIndex={getWindowZIndex("particle")}
@@ -1444,7 +1465,7 @@ export default function Home() {
             <WindowTitleBarText
               windowTitle="Window Title"
               name="Particle"
-              accentClassName="text-violet-700"
+              accentClassName="text-neutral-800"
             />
           }
         >
@@ -1472,10 +1493,10 @@ export default function Home() {
                       <img
                         src={iconSrc}
                         alt=""
-                        className="h-10 w-10 object-contain md:h-11 md:w-11"
+                        className="h-11 w-11 object-contain"
                       />
                     ) : null}
-                    <span className="font-luxurious-script text-xs leading-none text-neutral-800 md:text-sm">
+                    <span className="font-luxurious-script text-sm leading-none text-neutral-800">
                       {PARTICLE_LABEL_BY_ID[particlePreset.id] ??
                         particlePreset.name}
                     </span>
@@ -1488,6 +1509,8 @@ export default function Home() {
 
       {windowLayouts ? (
         <DesktopWindow
+          scale={desktopScale}
+          canvasHeight={desktopHeight}
           windowId="frame"
           layout={windowLayouts.frame}
           zIndex={getWindowZIndex("frame")}
@@ -1497,11 +1520,11 @@ export default function Home() {
             <WindowTitleBarText
               windowTitle="Window Title"
               name="Frame"
-              accentClassName="text-sky-700"
+              accentClassName="text-neutral-800"
             />
           }
         >
-            <div className="grid h-full min-h-0 grid-cols-4 grid-rows-2 gap-2 overflow-auto bg-white p-3">
+            <div className="grid h-full min-h-0 grid-cols-4 grid-rows-2 gap-x-3 gap-y-7 overflow-auto bg-white p-6">
               {FRAME_GRID_SLOTS.map((slot, index) => {
                 const selected =
                   slot.filterId !== null &&
@@ -1561,6 +1584,7 @@ export default function Home() {
         </DesktopWindow>
       ) : null}
 
+      </div>
     </main>
   );
 }

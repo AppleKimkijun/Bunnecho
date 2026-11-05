@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 const POLAROID_FRAME_URL = "/img/board/polaroid.png";
 
@@ -17,6 +17,7 @@ type PolaroidPhotoProps = {
   className?: string;
   rotationDeg?: number;
   emptyLabel?: string;
+  onReady?: (src: string | null) => void;
 };
 
 type PhotoSize = {
@@ -66,10 +67,10 @@ export function PolaroidPhoto({
   className = "",
   rotationDeg = -2.5,
   emptyLabel = "아직 촬영된 사진이 없습니다",
+  onReady,
 }: PolaroidPhotoProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
-  const [photoSize, setPhotoSize] = useState<PhotoSize | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -95,53 +96,29 @@ export function PolaroidPhoto({
     };
   }, []);
 
-  const handlePhotoLoad = useCallback(
-    (event: React.SyntheticEvent<HTMLImageElement>) => {
-      const image = event.currentTarget;
-      if (!image.naturalWidth || !image.naturalHeight) {
-        return;
-      }
-
-      setPhotoSize({
-        width: image.naturalWidth,
-        height: image.naturalHeight,
-      });
-    },
-    [],
-  );
-
-  useEffect(() => {
-    if (!src) {
-      setPhotoSize(null);
-      return;
-    }
-
-    const probe = new Image();
-    probe.onload = () => {
-      if (probe.naturalWidth && probe.naturalHeight) {
-        setPhotoSize({
-          width: probe.naturalWidth,
-          height: probe.naturalHeight,
-        });
-      }
-    };
-    probe.src = src;
-  }, [src]);
-
-  const effectivePhoto = photoSize ?? {
-    width: DEFAULT_PHOTO_ASPECT,
-    height: 1,
-  };
-
   const metrics = useMemo(
     () =>
       getPolaroidMetrics(
-        effectivePhoto,
+        { width: DEFAULT_PHOTO_ASPECT, height: 1 },
         containerSize.width,
         containerSize.height,
       ),
-    [containerSize.height, containerSize.width, effectivePhoto],
+    [containerSize.height, containerSize.width],
   );
+
+  useEffect(() => {
+    if (!metrics || !onReady) return;
+    let cancelled = false;
+    const images = [...(containerRef.current?.querySelectorAll("img") ?? [])];
+    void Promise.all(images.map((image) => image.decode()))
+      .then(() => {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (!cancelled) onReady(src ?? null);
+        }));
+      })
+      .catch((error) => console.error("폴라로이드 이미지를 준비하지 못했습니다.", error));
+    return () => { cancelled = true; };
+  }, [metrics, onReady, src]);
 
   return (
     <div
@@ -183,8 +160,7 @@ export function PolaroidPhoto({
               <img
                 src={src}
                 alt={alt}
-                onLoad={handlePhotoLoad}
-                className="block"
+                className="block object-cover"
                 style={{
                   width: metrics.photoWidth,
                   height: metrics.photoHeight,

@@ -52,106 +52,66 @@ export const REFERENCE_VIEWPORT = { width: 1512, height: 982 };
 /** 기준 해상도에서의 창 위치·크기 — 여기서 수정하세요 */
 export const REFERENCE_WINDOW_LAYOUTS: Record<DesktopWindowId, WindowLayout> = {
   camera: {
-    x: 115.11,
-    y: 168.93,
-    width: 883.21,
-    height: 655.68,
+    x: 25,
+    y: 330,
+    width: 896,
+    height: 612,
   },
   particle: {
-    x: 941.75,
-    y: 86.67,
-    width: 428,
+    x: 1029,
+    y: 782,
+    width: 457,
     height: 160,
   },
   frame: {
-    x: 1020,
-    y: 600,
-    width: 450,
-    height: 332.63,
+    x: 950,
+    y: 330,
+    width: 537,
+    height: 375,
   },
 };
 
 /** @deprecated REFERENCE_WINDOW_LAYOUTS 사용 */
 export const DEFAULT_WINDOW_LAYOUTS = REFERENCE_WINDOW_LAYOUTS;
 
-function scaleReferenceLayout(
-  layout: WindowLayout,
-  viewportWidth: number,
-  viewportHeight: number,
-): WindowLayout {
-  const scaleX = viewportWidth / REFERENCE_VIEWPORT.width;
-  const scaleY = viewportHeight / REFERENCE_VIEWPORT.height;
-
+export function createDefaultWindowLayouts(canvasHeight = REFERENCE_VIEWPORT.height): Record<DesktopWindowId, WindowLayout> {
+  const heightRatio = canvasHeight / REFERENCE_VIEWPORT.height;
+  const fitHeight = (layout: WindowLayout) => ({
+    ...layout,
+    y: layout.y * heightRatio,
+    height: layout.height * heightRatio,
+  });
   return {
-    x: layout.x * scaleX,
-    y: layout.y * scaleY,
-    width: layout.width * scaleX,
-    height: layout.height * scaleY,
+    camera: fitHeight(REFERENCE_WINDOW_LAYOUTS.camera),
+    particle: fitHeight(REFERENCE_WINDOW_LAYOUTS.particle),
+    frame: fitHeight(REFERENCE_WINDOW_LAYOUTS.frame),
   };
 }
 
-export function createDefaultWindowLayouts(
-  viewportWidth: number = typeof window !== "undefined"
-    ? window.innerWidth
-    : REFERENCE_VIEWPORT.width,
-  viewportHeight: number = typeof window !== "undefined"
-    ? window.innerHeight
-    : REFERENCE_VIEWPORT.height,
-): Record<DesktopWindowId, WindowLayout> {
-  return {
-    camera: clampLayout(
-      scaleReferenceLayout(
-        REFERENCE_WINDOW_LAYOUTS.camera,
-        viewportWidth,
-        viewportHeight,
-      ),
-      WINDOW_MIN_WIDTH.camera,
-      WINDOW_MIN_HEIGHT.camera,
-    ),
-    particle: clampLayout(
-      scaleReferenceLayout(
-        REFERENCE_WINDOW_LAYOUTS.particle,
-        viewportWidth,
-        viewportHeight,
-      ),
-      WINDOW_MIN_WIDTH.particle,
-      WINDOW_MIN_HEIGHT.particle,
-    ),
-    frame: clampLayout(
-      scaleReferenceLayout(
-        REFERENCE_WINDOW_LAYOUTS.frame,
-        viewportWidth,
-        viewportHeight,
-      ),
-      WINDOW_MIN_WIDTH.frame,
-      WINDOW_MIN_HEIGHT.frame,
-    ),
-  };
-}
-
-function clampLayout(
+export function clampLayout(
   layout: WindowLayout,
   minWidth: number,
   minHeight: number,
+  canvasHeight = REFERENCE_VIEWPORT.height,
 ): WindowLayout {
-  const maxWidth = window.innerWidth * MAX_SIZE_VIEWPORT_RATIO;
-  const maxHeight = window.innerHeight * MAX_SIZE_VIEWPORT_RATIO;
+  const maxWidth = REFERENCE_VIEWPORT.width * MAX_SIZE_VIEWPORT_RATIO;
+  const maxHeight = canvasHeight * MAX_SIZE_VIEWPORT_RATIO;
 
   let { x, y, width, height } = layout;
 
   width = Math.min(maxWidth, Math.max(minWidth, width));
   height = Math.min(maxHeight, Math.max(minHeight, height));
 
-  const maxX = window.innerWidth - minWidth;
-  const maxY = window.innerHeight - minHeight;
+  const maxX = REFERENCE_VIEWPORT.width - minWidth;
+  const maxY = canvasHeight - minHeight;
   x = Math.min(maxX, Math.max(0, x));
   y = Math.min(maxY, Math.max(0, y));
 
-  if (x + width > window.innerWidth) {
-    x = Math.max(0, window.innerWidth - width);
+  if (x + width > REFERENCE_VIEWPORT.width) {
+    x = Math.max(0, REFERENCE_VIEWPORT.width - width);
   }
-  if (y + height > window.innerHeight) {
-    y = Math.max(0, window.innerHeight - height);
+  if (y + height > canvasHeight) {
+    y = Math.max(0, canvasHeight - height);
   }
 
   return { x, y, width, height };
@@ -164,6 +124,7 @@ function applyResize(
   dy: number,
   minWidth: number,
   minHeight: number,
+  canvasHeight = REFERENCE_VIEWPORT.height,
 ): WindowLayout {
   let { x, y, width, height } = origin;
 
@@ -195,7 +156,7 @@ function applyResize(
     height = minHeight;
   }
 
-  return clampLayout({ x, y, width, height }, minWidth, minHeight);
+  return clampLayout({ x, y, width, height }, minWidth, minHeight, canvasHeight);
 }
 
 function MacTrafficLights({ colors }: { colors: TrafficLightColors }) {
@@ -281,6 +242,8 @@ function ResizeHandle({
 type DesktopWindowProps = {
   layout: WindowLayout;
   zIndex: number;
+  scale: number;
+  canvasHeight: number;
   windowId: DesktopWindowId;
   titleBar?: ReactNode;
   footer?: ReactNode;
@@ -292,6 +255,8 @@ type DesktopWindowProps = {
 export function DesktopWindow({
   layout,
   zIndex,
+  scale,
+  canvasHeight,
   windowId,
   titleBar,
   footer,
@@ -324,8 +289,8 @@ export function DesktopWindow({
     const handlePointerMove = (event: PointerEvent) => {
       const dragState = dragStateRef.current;
       if (dragState && event.pointerId === dragState.pointerId) {
-        const nextX = dragState.originX + (event.clientX - dragState.startX);
-        const nextY = dragState.originY + (event.clientY - dragState.startY);
+        const nextX = dragState.originX + (event.clientX - dragState.startX) / scale;
+        const nextY = dragState.originY + (event.clientY - dragState.startY) / scale;
         onLayoutChange(
           clampLayout(
             {
@@ -335,6 +300,7 @@ export function DesktopWindow({
             },
             minWidth,
             minHeight,
+            canvasHeight,
           ),
         );
         return;
@@ -342,8 +308,8 @@ export function DesktopWindow({
 
       const resizeState = resizeStateRef.current;
       if (resizeState && event.pointerId === resizeState.pointerId) {
-        const dx = event.clientX - resizeState.startX;
-        const dy = event.clientY - resizeState.startY;
+        const dx = (event.clientX - resizeState.startX) / scale;
+        const dy = (event.clientY - resizeState.startY) / scale;
         onLayoutChange(
           applyResize(
             resizeState.edge,
@@ -352,6 +318,7 @@ export function DesktopWindow({
             dy,
             minWidth,
             minHeight,
+            canvasHeight,
           ),
         );
       }
@@ -375,7 +342,7 @@ export function DesktopWindow({
       window.removeEventListener("pointerup", endInteraction);
       window.removeEventListener("pointercancel", endInteraction);
     };
-  }, [minHeight, minWidth, onLayoutChange]);
+  }, [minHeight, minWidth, onLayoutChange, scale, canvasHeight]);
 
   const handleTitleBarPointerDown = (
     event: ReactPointerEvent<HTMLDivElement>,

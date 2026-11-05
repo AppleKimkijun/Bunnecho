@@ -5,5 +5,5 @@ export function getShareFaceBubbleSize(baseSize: number, frameCount: number, wid
     290 * scale,
     width * 0.45,
     height * 0.45,
-  );
+  ) * 0.85;
 }

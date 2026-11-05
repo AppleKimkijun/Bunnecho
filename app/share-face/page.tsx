@@ -6,7 +6,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { PencilXMark } from "@/components/pencil-x-mark";
 import { getShareFaceBubbleSize } from "@/lib/share-face-size";
 import {
   getVisibleBounds,
@@ -22,9 +21,7 @@ import {
   type SharedFaceItem,
 } from "@/lib/shared-face-store";
 
-const BG_URL = "/img/background/share-face-bg.gif";
-const Logo = "/img/share/share-face-logo.png";
-const Art = "/img/share/share-face-art.png";
+const BG_URL = "/img/background/share-face-snow.gif";
 
 type Bubble = {
   id: string;
@@ -216,9 +213,6 @@ export default function ShareFacePage() {
     () => bubbles.find((bubble) => bubble.id === hoveredBubbleId) ?? null,
     [bubbles, hoveredBubbleId],
   );
-  const hoveredBubbleRotation = hoveredBubble
-    ? seedRange(`${hoveredBubble.id}-xrot`, -12, 12)
-    : 0;
 
   const updateHoveredBubble = (clientX: number, clientY: number) => {
     const container = containerRef.current;
@@ -429,35 +423,23 @@ export default function ShareFacePage() {
   return (
     <main
       ref={containerRef}
-      className="relative min-h-svh w-full overflow-hidden"
+      className="fixed inset-0 h-[100dvh] w-full overflow-hidden bg-[#f4e8eb]"
     >
-      <img
-        src={Logo}
-        alt="logo"
-        className="pointer-events-none absolute left-4 top-4 z-10 h-auto w-[clamp(12rem,23vw,25rem)] max-w-full opacity-60"
-      />
+      <h1 className="font-display-elegant pointer-events-none absolute left-[4%] top-[4.5%] z-10 text-[clamp(36px,5.3vw,84px)] leading-none font-semibold tracking-[-0.055em] text-white">
+        Bunnecho
+      </h1>
 
       <img
-        src={Art}
-        alt="art"
-        className="pointer-events-none absolute bottom-4 left-4 z-10 h-auto w-[clamp(18rem,42vw,45rem)] max-w-full opacity-80"
+        src={BG_URL}
+        alt=""
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 h-full max-w-none object-fill"
+        // 원본 GIF의 좌우 검정 띠(640px 중 각각 32px)를 제외한다.
+        style={{ left: "-5.555556%", width: "111.111112%" }}
+        draggable={false}
       />
 
-      <div
-        className="absolute inset-0 bg-center bg-no-repeat"
-        style={{
-          backgroundImage: `url(${BG_URL})`,
-          backgroundSize: "100% 100%",
-        }}
-      />
-
-      {bubbles.length === 0 ? (
-        <div className="relative z-10 flex min-h-[70svh] items-center justify-center p-6">
-          <div className="rounded-2xl border border-white/35 bg-black/50 p-6 text-center text-white">
-            공유할 얼굴 누끼가 없습니다. 사진 페이지에서 공유하기를 눌러주세요.
-          </div>
-        </div>
-      ) : (
+      {bubbles.length > 0 ? (
         <div
           className="absolute inset-0 z-10"
           onPointerMove={(event) => {
@@ -486,19 +468,30 @@ export default function ShareFacePage() {
             <button
               type="button"
               aria-label="얼굴 삭제"
-              className="absolute z-20 cursor-pointer border-0 bg-transparent p-0 drop-shadow-[0_3px_6px_rgba(239,79,115,0.35)]"
+              className="absolute z-20 flex cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-[#cc98aa] drop-shadow-[0_2px_4px_rgba(110,65,85,0.25)] transition-colors duration-200 hover:text-[#b77c93] focus-visible:rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
               style={{
                 left: hoveredBubble.x + hoveredBubble.size / 2,
                 top: hoveredBubble.y + hoveredBubble.size / 2,
-                transform: `translate(-50%, -50%) rotate(${hoveredBubbleRotation}deg)`,
+                transform: "translate(-50%, -50%)",
               }}
               onClick={handleRemoveHoveredBubble}
             >
-              <PencilXMark size={hoveredBubble.size * 1.28} />
+              <svg
+                width={hoveredBubble.size * 1.15}
+                height={hoveredBubble.size * 1.15}
+                viewBox="0 0 100 100"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path d="M27 27 73 73M73 27 27 73" stroke="white" strokeWidth="17" strokeLinecap="round" />
+                <path d="M27 27 73 73M73 27 27 73" stroke="currentColor" strokeWidth="11" strokeLinecap="round" />
+                <path d="m28 25 18 18m26-18-9 9" stroke="#ffe9f0" strokeWidth="3" strokeLinecap="round" />
+                <path d="m82 10 2.5 6.5L91 19l-6.5 2.5L82 28l-2.5-6.5L73 19l6.5-2.5Z" fill="#fff2c9" stroke="white" strokeWidth="1.5" strokeLinejoin="round" />
+              </svg>
             </button>
           ) : null}
         </div>
-      )}
+      ) : null}
     </main>
   );
 }

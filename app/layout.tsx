@@ -1,13 +1,8 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist_Mono } from "next/font/google";
 import ResetStorageOnLoad from "@/components/reset-storage-on-load";
 import { AppReadyProvider } from "@/components/app-ready-provider";
 import "./globals.css";
-
-const geistSans = Geist({
-  variable: "--font-sans",
-  subsets: ["latin"],
-});
 
 const geistMono = Geist_Mono({
   variable: "--font-mono",
@@ -27,7 +22,7 @@ export default function RootLayout({
   return (
     <html
       lang="ko"
-      className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+      className={`${geistMono.variable} antialiased`}
     >
       <body>
         <ResetStorageOnLoad />

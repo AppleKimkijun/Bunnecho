@@ -14,22 +14,22 @@ import {
   upsertSharedFaces,
   wasPhotoShared,
 } from "@/lib/shared-face-store";
+import { preloadImages } from "@/lib/preload-images";
 import { PolaroidPhoto } from "@/components/polaroid-photo";
 
-const BG_URL = "/img/background/background2.png";
 const BOARD_URL = "/img/board/board.png";
 const BOARD_LOGO_URL = "/img/board/board_logo.png";
-const CAMERA_BUTTON_URL = "/img/button/카메라 이동.png";
-const SHARE_BUTTON_URL = "/img/button/공유 버튼.png";
 
 const BOARD_ASPECT = 2048 / 1185;
+// 보드 PNG의 나무 테두리는 1948px에서 끝나며, 이후는 투명 여백이다.
+const BOARD_VISIBLE_RIGHT_RATIO = 1948 / 2048;
 const BUTTON_ASPECT = 2501 / 1181;
 
 /** scale 1 기준 레이아웃 (화면에 맞춰 비율로 축소·확대) */
 const LAYOUT_BASE = {
   boardWidth: 1140,
-  buttonWidth: 300,
-  rowGap: 0,
+  buttonWidth: 208,
+  rowGap: 24,
   columnGap: 0,
 } as const;
 
@@ -73,10 +73,11 @@ function getLayoutMetrics(isStacked: boolean) {
 
 function useViewPhotoScale(isStacked: boolean) {
   const [scale, setScale] = useState(1);
+  const [buttonOffset, setButtonOffset] = useState(0);
 
   useEffect(() => {
     const updateScale = () => {
-      const padding = 28;
+      const padding = 56;
       const { contentWidth, contentHeight } = getLayoutMetrics(isStacked);
       const availableWidth = window.innerWidth - padding * 2;
       const availableHeight = window.innerHeight - padding * 2;
@@ -86,7 +87,11 @@ function useViewPhotoScale(isStacked: boolean) {
         availableHeight / contentHeight,
       );
 
-      setScale(Math.max(0.42, Math.min(nextScale, 1.85)));
+      const fittedScale = Math.max(0.42, Math.min(nextScale, 1.85));
+      const outsideSpace = (window.innerWidth / fittedScale - contentWidth) / 2;
+      setScale(fittedScale);
+      const boardRightInset = LAYOUT_BASE.boardWidth * (1 - BOARD_VISIBLE_RIGHT_RATIO);
+      setButtonOffset(isStacked ? 0 : (outsideSpace - LAYOUT_BASE.rowGap - boardRightInset) / 2);
     };
 
     updateScale();
@@ -97,7 +102,7 @@ function useViewPhotoScale(isStacked: boolean) {
     };
   }, [isStacked]);
 
-  return scale;
+  return { scale, buttonOffset };
 }
 
 const IMAGE_BUTTON_CLASS =
@@ -107,28 +112,26 @@ function ShareModalShell({
   children,
   onClose,
   labelledBy,
+  wide = false,
 }: {
   children: ReactNode;
   onClose: () => void;
   labelledBy: string;
+  wide?: boolean;
 }) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-sky-200/40 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4"
       onClick={onClose}
       role="presentation"
     >
       <div
-        className="relative w-full max-w-sm animate-[pop-in_0.35s_ease-out] overflow-hidden rounded-[1.75rem] border-2 border-white/90 bg-gradient-to-b from-[#fffefb] to-[#f7f2ea] px-6 py-7 shadow-[0_18px_48px_rgba(147,197,253,0.28)]"
+        className={`relative w-full ${wide ? "max-w-[440px]" : "max-w-[380px]"} rounded-[28px] border border-white/80 bg-[#f7f5f5] px-6 py-6 shadow-[0_18px_36px_rgba(0,0,0,0.45)]`}
         onClick={(event) => event.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
       >
-        <div
-          className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-sky-200/80 via-pink-200/70 to-violet-200/80"
-          aria-hidden
-        />
         {children}
       </div>
     </div>
@@ -147,31 +150,28 @@ function ShareConfirmModal({
   alreadyShared: boolean;
 }) {
   return (
-    <ShareModalShell onClose={onCancel} labelledBy="share-confirm-title">
-      <p className="font-luxurious-script text-center text-3xl leading-none text-violet-600/90">
-        Share
-      </p>
-
+    <ShareModalShell onClose={onCancel} labelledBy="share-confirm-title" wide={alreadyShared}>
       <p
         id="share-confirm-title"
-        className="mt-4 text-center text-base leading-relaxed font-medium text-neutral-700"
+        className="px-1 text-[17px] leading-[1.4] font-bold text-[#373737]"
       >
         {alreadyShared
           ? "이미 공유한 사진입니다. 다시 공유하시겠습니까?"
-          : "공유 화면에 사진을 띄우시겠습니까?"}
+          : "사진을 공유하시겠어요?"}
       </p>
-      <p className="mt-2 text-center text-sm leading-relaxed text-neutral-500">
-        {alreadyShared
-          ? "X로 삭제한 컷아웃도 다시 공유됩니다."
-          : "촬영한 얼굴이 공유 화면에 올라갑니다."}
-      </p>
+      {!alreadyShared ? (
+        <p className="mt-2 px-1 text-[15px] leading-[1.4] text-[#858585]">
+          공유한 사진은 버네코 아지트에 표시되며,<br />
+          다른 방문객들도 함께 볼 수 있습니다.
+        </p>
+      ) : null}
 
-      <div className="mt-7 flex gap-3">
+      <div className="mt-6 flex gap-2">
         <button
           type="button"
           onClick={onCancel}
           disabled={isSharing}
-          className="flex-1 cursor-pointer rounded-full border border-sky-200/90 bg-white/90 px-4 py-3 text-sm font-medium text-sky-900/80 transition hover:border-sky-300 hover:bg-sky-50/80 disabled:cursor-not-allowed disabled:opacity-50"
+          className="h-11 flex-1 cursor-pointer rounded-full bg-[#d9d9d9] px-3 text-[17px] font-medium text-[#373737] transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
         >
           취소
         </button>
@@ -179,9 +179,9 @@ function ShareConfirmModal({
           type="button"
           onClick={onConfirm}
           disabled={isSharing}
-          className="flex-1 cursor-pointer rounded-full border border-white/80 bg-gradient-to-r from-sky-200/90 via-pink-200/85 to-violet-200/90 px-4 py-3 text-sm font-medium text-violet-900/90 shadow-[0_4px_14px_rgba(192,132,252,0.18)] transition hover:brightness-[1.03] disabled:cursor-not-allowed disabled:opacity-50"
+          className="h-11 flex-1 cursor-pointer rounded-full bg-[#cc98aa] px-3 text-[17px] font-medium text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {isSharing ? "공유 중..." : alreadyShared ? "다시 공유하기" : "공유하기"}
+          {isSharing ? "공유 중..." : alreadyShared ? "다시 공유하기" : "공유"}
         </button>
       </div>
     </ShareModalShell>
@@ -191,24 +191,20 @@ function ShareConfirmModal({
 function ShareSuccessModal({ onClose }: { onClose: () => void }) {
   return (
     <ShareModalShell onClose={onClose} labelledBy="share-success-title">
-      <p className="font-luxurious-script text-center text-3xl leading-none text-violet-600/90">
-        Done
-      </p>
-
       <p
         id="share-success-title"
-        className="mt-4 text-center text-base leading-relaxed font-medium text-neutral-700"
+        className="px-1 text-[17px] leading-[1.4] font-bold text-[#373737]"
       >
-        공유 되었습니다
+        사진이 공유되었어요!
       </p>
-      <p className="mt-2 text-center text-sm leading-relaxed text-neutral-500">
-        공유 화면에서 확인할 수 있어요.
+      <p className="mt-2 px-1 text-[15px] leading-[1.4] text-[#858585]">
+        버네코 아지트에서 확인할 수 있어요.
       </p>
 
       <button
         type="button"
         onClick={onClose}
-        className="mt-7 inline-flex w-full cursor-pointer items-center justify-center rounded-full border border-white/80 bg-gradient-to-r from-sky-200/90 via-pink-200/85 to-violet-200/90 px-4 py-3 text-sm font-medium text-violet-900/90 shadow-[0_4px_14px_rgba(192,132,252,0.18)] transition hover:brightness-[1.03]"
+        className="mt-6 inline-flex h-11 w-full cursor-pointer items-center justify-center rounded-full bg-[#cc98aa] px-3 text-[17px] font-medium text-white transition hover:brightness-95"
       >
         확인
       </button>
@@ -224,7 +220,7 @@ export default function ViewPhotoPage() {
   const [isSharing, setIsSharing] = useState(false);
   const [alreadyShared, setAlreadyShared] = useState(false);
   const [isStacked, setIsStacked] = useState(false);
-  const scale = useViewPhotoScale(isStacked);
+  const { scale, buttonOffset } = useViewPhotoScale(isStacked);
 
   const photos = useSyncExternalStore(
     subscribePhotos,
@@ -232,6 +228,17 @@ export default function ViewPhotoPage() {
     getPhotosServerSnapshot,
   );
   const latestPhoto = photos[0] ?? null;
+  const [assetsReady, setAssetsReady] = useState(false);
+  const [readyPhoto, setReadyPhoto] = useState<string | null>();
+  const screenReady = assetsReady && readyPhoto === (latestPhoto?.dataUrl ?? null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void preloadImages([BOARD_URL, BOARD_LOGO_URL]).then(() => {
+      if (!cancelled) setAssetsReady(true);
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     const media = window.matchMedia("(max-width: 900px)");
@@ -301,12 +308,14 @@ export default function ViewPhotoPage() {
   const boardHeight = getBoardHeight(LAYOUT_BASE.boardWidth);
 
   return (
-    <main className="fixed inset-0 h-[100dvh] w-full overflow-hidden">
-      <div
-        className="absolute inset-0 bg-cover bg-center"
-        style={{ backgroundImage: `url(${BG_URL})` }}
-        aria-hidden
-      />
+    <main className="fixed inset-0 h-[100dvh] w-full overflow-hidden bg-white" aria-busy={!screenReady}>
+      <div className="h-full w-full" style={{ visibility: screenReady ? "visible" : "hidden" }}>
+      <div className="absolute inset-0 bg-white" aria-hidden />
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 grid grid-cols-3 px-[1.65%] pt-[1.2%] text-[clamp(10px,1.2vw,18px)] tracking-tight text-[#858585]">
+        <span className="font-semibold">The Echo Callaing me</span>
+        <span className="text-center">Blushing Mood Makeup</span>
+        <span className="text-right">The Echo Callaing me</span>
+      </div>
 
       <div className="relative z-10 flex h-full w-full items-center justify-center">
         <div
@@ -366,6 +375,7 @@ export default function ViewPhotoPage() {
               <PolaroidPhoto
                 src={latestPhoto?.dataUrl ?? null}
                 rotationDeg={-2.5}
+                onReady={setReadyPhoto}
               />
             </div>
           </div>
@@ -374,30 +384,24 @@ export default function ViewPhotoPage() {
             className="flex shrink-0 flex-col items-center"
             style={{
               width: LAYOUT_BASE.buttonWidth,
-              gap: isStacked ? 16 : 20,
+              gap: isStacked ? 16 : 48,
+              transform: `translateX(${buttonOffset - 5 / scale}px)`,
             }}
           >
-            <Link href="/" className={IMAGE_BUTTON_CLASS}>
-              <img
-                src={CAMERA_BUTTON_URL}
-                alt="Back to Camera"
-                className="h-auto w-full select-none"
-                draggable={false}
-              />
+            <Link
+              href="/"
+              className="flex h-[62px] w-[208px] items-center justify-center rounded-[14px] border border-[#dedede] bg-white text-[32px] font-medium text-[#444] shadow-[0_4px_8px_rgba(0,0,0,0.16)] transition hover:bg-neutral-50 active:scale-95"
+            >
+              Retake
             </Link>
 
             <button
               type="button"
               onClick={handleShareClick}
               disabled={!latestPhoto || isSharing}
-              className={IMAGE_BUTTON_CLASS}
+              className="flex h-[62px] w-[208px] cursor-pointer items-center justify-center rounded-[14px] border border-[#626264] bg-[#737173] text-[32px] font-medium text-[#f5dce7] shadow-[0_4px_8px_rgba(0,0,0,0.2)] transition hover:brightness-95 active:scale-95 disabled:cursor-not-allowed"
             >
-              <img
-                src={SHARE_BUTTON_URL}
-                alt="Share"
-                className="h-auto w-full select-none"
-                draggable={false}
-              />
+              Share
             </button>
 
             {shareError ? (
@@ -421,6 +425,7 @@ export default function ViewPhotoPage() {
       {shareModal === "success" ? (
         <ShareSuccessModal onClose={() => setShareModal(null)} />
       ) : null}
+      </div>
     </main>
   );
 }
