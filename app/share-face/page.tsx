@@ -19,6 +19,8 @@ import {
   removeSharedFace,
   subscribeSharedFaces,
   type SharedFaceItem,
+  type SharedFaceCutout,
+  upsertSharedFaces,
 } from "@/lib/shared-face-store";
 
 const BG_URL = "/img/background/share-face-snow.gif";
@@ -200,6 +202,65 @@ export default function ShareFacePage() {
     listSharedFaces,
     getSharedFacesServerSnapshot,
   );
+
+  const [connectionStatus, setConnectionStatus] = useState("");
+  const seenPhoto = useRef("0-0");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer: number;
+    const { signal } = controller;
+
+    async function syncPhotos() {
+      while (!signal.aborted) {
+        const response = await fetch(`/api/exhibition?after=${seenPhoto.current}`, { signal });
+        if (!response.ok) throw new Error("전시 사진을 불러오지 못했습니다.");
+        const photo: { id: string; photoId: string; cutouts: SharedFaceCutout[] } | null = await response.json();
+        if (!photo || signal.aborted) return;
+        upsertSharedFaces(photo.photoId, photo.cutouts);
+        seenPhoto.current = photo.id;
+      }
+    }
+
+    async function subscribe() {
+      try {
+        const response = await fetch("/api/exhibition?live=1", { signal });
+        if (signal.aborted) return;
+        if (response.status === 503) {
+          setConnectionStatus("전시 공유가 설정되지 않았습니다.");
+          return;
+        }
+        if (!response.ok || !response.body) throw new Error("전시 공유 연결 실패");
+
+        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        let pending = "";
+        try {
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done || signal.aborted) break;
+            const lines = (pending + value).split("\n");
+            pending = lines.pop() ?? "";
+            // Catch up after the subscription acknowledgement and after each publish notification.
+            if (lines.some((line) => /^data: ?(subscribe|message),/.test(line))) {
+              await syncPhotos();
+              if (!signal.aborted) setConnectionStatus("전시 화면 연결됨");
+            }
+          }
+        } finally {
+          await reader.cancel().catch(() => {});
+          reader.releaseLock();
+        }
+      } catch {
+        if (!signal.aborted) setConnectionStatus("다시 연결하는 중…");
+      }
+      if (!signal.aborted) timer = window.setTimeout(subscribe, 1000);
+    }
+    void subscribe();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, []);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const bubblesRef = useRef<Bubble[]>([]);

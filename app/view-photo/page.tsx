@@ -291,6 +291,14 @@ export default function ViewPhotoPage() {
         overlaySnapshot,
         useSavedComposite,
       );
+      if (faceCutouts.length > 0) {
+        const response = await fetch("/api/exhibition", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ photoId: latestPhoto.id, cutouts: faceCutouts }),
+        });
+        if (!response.ok) throw new Error("전시 화면에 사진을 보내지 못했습니다.");
+      }
       if (upsertSharedFaces(latestPhoto.id, faceCutouts) === 0) {
         setShareError("공유할 컷아웃이 없어요.");
         setShareModal(null);

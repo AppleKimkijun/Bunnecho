@@ -1,0 +1,113 @@
+import type { SharedFaceCutout } from "@/lib/shared-face-store";
+
+export const maxDuration = 60;
+
+const key = "bunnecho:exhibition:photos";
+const channel = "bunnecho:exhibition:updates";
+const maxBytes = 2_000_000;
+const ttlSeconds = 600;
+const headers = { "Cache-Control": "private, no-store" };
+
+function json(value: unknown, status = 200) {
+  return Response.json(value, { status, headers });
+}
+
+async function run(request: Request, publish: boolean) {
+  const url = process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN;
+  if (!url || !token) {
+    return json({ error: "전시 공유가 설정되지 않았습니다." }, 503);
+  }
+
+  const params = new URL(request.url).searchParams;
+  if (!publish && params.get("live") === "1") {
+    try {
+      const subscription = await fetch(new URL(`/subscribe/${channel}`, url), {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, Accept: "text/event-stream" },
+        cache: "no-store",
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(50_000)]),
+      });
+      if (!subscription.ok || !subscription.body) throw new Error(`Redis subscription HTTP ${subscription.status}`);
+      return new Response(subscription.body, {
+        headers: { ...headers, "Content-Type": "text/event-stream" },
+      });
+    } catch (error) {
+      if (!request.signal.aborted) console.error("Exhibition subscription failed", error);
+      return json({ error: "전시 공유에 연결할 수 없습니다." }, 502);
+    }
+  }
+
+  const after = params.get("after") ?? "0-0";
+  if (!/^\d{1,16}-\d{1,16}$/.test(after)) {
+    return json({ error: "잘못된 조회 위치입니다." }, 400);
+  }
+  let command: unknown[] = ["XRANGE", key, `(${after}`, "+", "COUNT", 1];
+  if (publish) {
+    const reader = request.body?.getReader();
+    if (!reader) return json({ error: "공유 이미지가 없습니다." }, 400);
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel();
+        return json({ error: "공유 이미지가 너무 큽니다." }, 413);
+      }
+      chunks.push(value);
+    }
+    let payload: { photoId?: string; cutouts?: SharedFaceCutout[] } | null;
+    try {
+      payload = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    } catch {
+      return json({ error: "공유 이미지 형식이 올바르지 않습니다." }, 400);
+    }
+    const { photoId, cutouts } = payload ?? {};
+    if (typeof photoId !== "string" || !/^[\w-]{1,80}$/.test(photoId) ||
+      !Array.isArray(cutouts) || cutouts.length < 1 || cutouts.length > 8 ||
+      !cutouts.every((item) => item && typeof item.dataUrl === "string" &&
+        /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(item.dataUrl) &&
+        Array.isArray(item.frameIndices) && item.frameIndices.length > 0 && item.frameIndices.length <= 8 &&
+        item.frameIndices.every(Number.isInteger))) {
+      return json({ error: "공유 이미지 형식이 올바르지 않습니다." }, 400);
+    }
+    command = [
+      "EVAL",
+      "local id = redis.call('XADD', KEYS[1], 'MAXLEN', '=', 8, '*', 'photo', ARGV[1]); redis.call('EXPIRE', KEYS[1], ARGV[2]); redis.call('PUBLISH', ARGV[3], id); return id",
+      1, key, JSON.stringify({ photoId, cutouts }), ttlSeconds, channel,
+    ];
+  }
+
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(command),
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) throw new Error(`Redis HTTP ${response.status}`);
+    const { result, error } = await response.json();
+    if (error) throw new Error("Redis command failed");
+    if (publish) return json({ ok: true, id: result });
+    const entry = result?.[0];
+    if (!entry) return json(null);
+    const photo = JSON.parse(entry[1][1]);
+    return json(Array.isArray(photo)
+      ? { id: entry[0], photoId: entry[0], cutouts: photo }
+      : { id: entry[0], photoId: photo.photoId, cutouts: photo.cutouts });
+  } catch (error) {
+    console.error("Exhibition relay failed", error);
+    return json({ error: "전시 공유에 연결할 수 없습니다." }, 502);
+  }
+}
+
+export function GET(request: Request) {
+  return run(request, false);
+}
+
+export function POST(request: Request) {
+  return run(request, true);
+}
