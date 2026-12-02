@@ -18,9 +18,9 @@ import {
   listSharedFaces,
   removeSharedFace,
   subscribeSharedFaces,
-  type SharedFaceItem,
-  type SharedFaceCutout,
   upsertSharedFaces,
+  type SharedFaceCutout,
+  type SharedFaceItem,
 } from "@/lib/shared-face-store";
 
 const BG_URL = "/img/background/share-face-snow.gif";
@@ -243,7 +243,7 @@ export default function ShareFacePage() {
             // Catch up after the subscription acknowledgement and after each publish notification.
             if (lines.some((line) => /^data: ?(subscribe|message),/.test(line))) {
               await syncPhotos();
-              if (!signal.aborted) setConnectionStatus("전시 화면 연결됨");
+              if (!signal.aborted) setConnectionStatus("");
             }
           }
         } finally {
@@ -486,9 +486,7 @@ export default function ShareFacePage() {
       ref={containerRef}
       className="fixed inset-0 h-[100dvh] w-full overflow-hidden bg-[#f4e8eb]"
     >
-      <h1 className="font-display-elegant pointer-events-none absolute left-[4%] top-[4.5%] z-10 text-[clamp(36px,5.3vw,84px)] leading-none font-semibold tracking-[-0.055em] text-white">
-        Bunnecho
-      </h1>
+      <img src="/img/exhibition/wordmark.svg" alt="Bunnecho" width={271} height={44} className="pointer-events-none absolute left-[4%] top-[4.5%] z-10 h-auto w-[clamp(145px,24vw,400px)] brightness-0 invert" />
 
       <img
         src={BG_URL}
@@ -499,6 +497,10 @@ export default function ShareFacePage() {
         style={{ left: "-5.555556%", width: "111.111112%" }}
         draggable={false}
       />
+
+      <span role="status" className="absolute right-4 top-4 z-30 rounded-lg bg-white/90 px-2 py-1 text-sm text-neutral-800 empty:hidden">
+        {connectionStatus}
+      </span>
 
       {bubbles.length > 0 ? (
         <div

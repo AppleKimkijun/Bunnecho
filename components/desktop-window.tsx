@@ -12,7 +12,7 @@ import {
   type TrafficLightColors,
 } from "@/lib/window-traffic-lights";
 
-export type DesktopWindowId = "camera" | "particle" | "frame";
+export type DesktopWindowId = "camera" | "particle" | "frame" | "airdrop";
 
 export type WindowLayout = {
   x: number;
@@ -27,54 +27,44 @@ const WINDOW_MIN_WIDTH: Record<DesktopWindowId, number> = {
   camera: 280,
   particle: 260,
   frame: 260,
+  airdrop: 190,
 };
 
 const WINDOW_MIN_HEIGHT: Record<DesktopWindowId, number> = {
   camera: 300,
   particle: 140,
   frame: 160,
+  airdrop: 165,
 };
 
 export const DESKTOP_WINDOW_TITLE_BAR_HEIGHT = 36;
-
-const MAX_SIZE_VIEWPORT_RATIO = 0.98;
 
 /** 저장된 레이아웃이 없을 때만 쓰는 초기 배치 */
 export const DEFAULT_WINDOW_Z_ORDER: DesktopWindowId[] = [
   "camera",
   "frame",
   "particle",
+  "airdrop",
 ];
 
-/** MacBook 14" 풀스크린(기본 스케일 1512×982) 기준 — 다른 해상도는 비율로 맞춤 */
-export const REFERENCE_VIEWPORT = { width: 1512, height: 982 };
+/** 1920×1080 전시 화면 기준 — 다른 해상도는 같은 배율로 맞춤 */
+export const REFERENCE_VIEWPORT = { width: 1920, height: 1080 };
 
 /** 기준 해상도에서의 창 위치·크기 — 여기서 수정하세요 */
 export const REFERENCE_WINDOW_LAYOUTS: Record<DesktopWindowId, WindowLayout> = {
-  camera: {
-    x: 25,
-    y: 330,
-    width: 896,
-    height: 612,
-  },
-  particle: {
-    x: 1029,
-    y: 782,
-    width: 457,
-    height: 160,
-  },
-  frame: {
-    x: 950,
-    y: 330,
-    width: 537,
-    height: 375,
-  },
+  camera: { x: 53.5, y: 185.22, width: 1184.5, height: 853.24 },
+  particle: { x: 1272.8, y: 545.65, width: 541, height: 189.57 },
+  frame: { x: 1170.8, y: 780, width: 682, height: 220 },
+  airdrop: { x: 1307, y: 214, width: 213, height: 253 },
 };
 
 /** @deprecated REFERENCE_WINDOW_LAYOUTS 사용 */
 export const DEFAULT_WINDOW_LAYOUTS = REFERENCE_WINDOW_LAYOUTS;
 
-export function createDefaultWindowLayouts(canvasHeight = REFERENCE_VIEWPORT.height): Record<DesktopWindowId, WindowLayout> {
+export function createDefaultWindowLayouts(
+  canvasHeight = REFERENCE_VIEWPORT.height,
+  layouts = REFERENCE_WINDOW_LAYOUTS,
+): Record<DesktopWindowId, WindowLayout> {
   const heightRatio = canvasHeight / REFERENCE_VIEWPORT.height;
   const fitHeight = (layout: WindowLayout) => ({
     ...layout,
@@ -82,9 +72,10 @@ export function createDefaultWindowLayouts(canvasHeight = REFERENCE_VIEWPORT.hei
     height: layout.height * heightRatio,
   });
   return {
-    camera: fitHeight(REFERENCE_WINDOW_LAYOUTS.camera),
-    particle: fitHeight(REFERENCE_WINDOW_LAYOUTS.particle),
-    frame: fitHeight(REFERENCE_WINDOW_LAYOUTS.frame),
+    camera: fitHeight(layouts.camera),
+    particle: fitHeight(layouts.particle),
+    frame: fitHeight(layouts.frame),
+    airdrop: fitHeight(layouts.airdrop),
   };
 }
 
@@ -93,26 +84,12 @@ export function clampLayout(
   minWidth: number,
   minHeight: number,
   canvasHeight = REFERENCE_VIEWPORT.height,
+  canvasWidth = REFERENCE_VIEWPORT.width,
 ): WindowLayout {
-  const maxWidth = REFERENCE_VIEWPORT.width * MAX_SIZE_VIEWPORT_RATIO;
-  const maxHeight = canvasHeight * MAX_SIZE_VIEWPORT_RATIO;
-
-  let { x, y, width, height } = layout;
-
-  width = Math.min(maxWidth, Math.max(minWidth, width));
-  height = Math.min(maxHeight, Math.max(minHeight, height));
-
-  const maxX = REFERENCE_VIEWPORT.width - minWidth;
-  const maxY = canvasHeight - minHeight;
-  x = Math.min(maxX, Math.max(0, x));
-  y = Math.min(maxY, Math.max(0, y));
-
-  if (x + width > REFERENCE_VIEWPORT.width) {
-    x = Math.max(0, REFERENCE_VIEWPORT.width - width);
-  }
-  if (y + height > canvasHeight) {
-    y = Math.max(0, canvasHeight - height);
-  }
+  const width = Math.min(canvasWidth, Math.max(minWidth, layout.width));
+  const height = Math.min(canvasHeight, Math.max(minHeight, layout.height));
+  const x = Math.min(canvasWidth - width, Math.max(0, layout.x));
+  const y = Math.min(canvasHeight - height, Math.max(0, layout.y));
 
   return { x, y, width, height };
 }
@@ -125,6 +102,7 @@ function applyResize(
   minWidth: number,
   minHeight: number,
   canvasHeight = REFERENCE_VIEWPORT.height,
+  canvasWidth = REFERENCE_VIEWPORT.width,
 ): WindowLayout {
   let { x, y, width, height } = origin;
 
@@ -156,7 +134,7 @@ function applyResize(
     height = minHeight;
   }
 
-  return clampLayout({ x, y, width, height }, minWidth, minHeight, canvasHeight);
+  return clampLayout({ x, y, width, height }, minWidth, minHeight, canvasHeight, canvasWidth);
 }
 
 function MacTrafficLights({ colors }: { colors: TrafficLightColors }) {
@@ -244,6 +222,7 @@ type DesktopWindowProps = {
   zIndex: number;
   scale: number;
   canvasHeight: number;
+  canvasWidth: number;
   windowId: DesktopWindowId;
   titleBar?: ReactNode;
   footer?: ReactNode;
@@ -257,6 +236,7 @@ export function DesktopWindow({
   zIndex,
   scale,
   canvasHeight,
+  canvasWidth,
   windowId,
   titleBar,
   footer,
@@ -283,7 +263,7 @@ export function DesktopWindow({
 
   const minWidth = WINDOW_MIN_WIDTH[windowId];
   const minHeight = WINDOW_MIN_HEIGHT[windowId];
-  const trafficLightColors = getTrafficLightColors(windowId);
+  const trafficLightColors = getTrafficLightColors(windowId === "airdrop" ? undefined : windowId);
 
   useEffect(() => {
     const handlePointerMove = (event: PointerEvent) => {
@@ -301,6 +281,7 @@ export function DesktopWindow({
             minWidth,
             minHeight,
             canvasHeight,
+            canvasWidth,
           ),
         );
         return;
@@ -319,6 +300,7 @@ export function DesktopWindow({
             minWidth,
             minHeight,
             canvasHeight,
+            canvasWidth,
           ),
         );
       }
@@ -342,7 +324,7 @@ export function DesktopWindow({
       window.removeEventListener("pointerup", endInteraction);
       window.removeEventListener("pointercancel", endInteraction);
     };
-  }, [minHeight, minWidth, onLayoutChange, scale, canvasHeight]);
+  }, [minHeight, minWidth, onLayoutChange, scale, canvasHeight, canvasWidth]);
 
   const handleTitleBarPointerDown = (
     event: ReactPointerEvent<HTMLDivElement>,

@@ -2,8 +2,9 @@ import type { SharedFaceCutout } from "@/lib/shared-face-store";
 
 export const maxDuration = 60;
 
-const key = "bunnecho:exhibition:photos";
-const channel = "bunnecho:exhibition:updates";
+const namespace = process.env.NODE_ENV === "development" ? "bunnecho:exhibition:local" : "bunnecho:exhibition";
+const key = `${namespace}:photos`;
+const channel = `${namespace}:updates`;
 const maxBytes = 2_000_000;
 const ttlSeconds = 600;
 const headers = { "Cache-Control": "private, no-store" };

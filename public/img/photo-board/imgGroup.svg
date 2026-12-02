@@ -1,0 +1,80 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="188.52" height="53.59" viewBox="0 0 188.52 53.59" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="Group">
+<mask id="mask0_0_710" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="189" height="54">
+<path id="Vector" d="M188.52 0H0V53.59H188.52V0Z" fill="white"/>
+</mask>
+<g mask="url(#mask0_0_710)">
+<path id="Vector_2" d="M201.044 -9.028H-3.076V72.62H201.044V-9.028Z" fill="url(#pattern0_0_710)"/>
+</g>
+</g>
+<defs>
+<pattern id="pattern0_0_710" patternUnits="userSpaceOnUse" patternTransform="matrix(13.608 0 0 20.412 -3.076 -9.028)" preserveAspectRatio="none" viewBox="0 0 11.34 17.01" width="1" height="1">
+<g id="pattern0_0_710_inner">
+<g id="Frame" clip-path="url(#clip0_0_710)">
+<g id="Clip path group">
+<mask id="mask1_0_710" style="mask-type:luminance" maskUnits="userSpaceOnUse" x="2" y="11" width="18" height="12">
+<g id="clippath">
+<path id="Vector_3" d="M19.84 11.34H2.83V22.68H19.84V11.34Z" fill="white"/>
+</g>
+</mask>
+<g mask="url(#mask1_0_710)">
+<g id="Group_2">
+<path id="Vector_4" d="M11.34 18.14C11.9641 18.14 12.47 17.6341 12.47 17.01C12.47 16.3859 11.9641 15.88 11.34 15.88C10.7159 15.88 10.21 16.3859 10.21 17.01C10.21 17.6341 10.7159 18.14 11.34 18.14Z" fill="#F3BCC5"/>
+</g>
+</g>
+</g>
+<g id="Clip path group_2">
+<mask id="mask2_0_710" style="mask-type:luminance" maskUnits="userSpaceOnUse" x="-9" y="11" width="18" height="12">
+<g id="clippath-1">
+<path id="Vector_5" d="M8.51 11.34H-8.5V22.68H8.51V11.34Z" fill="white"/>
+</g>
+</mask>
+<g mask="url(#mask2_0_710)">
+<g id="Group_3">
+<path id="Vector_6" d="M-1.19209e-07 18.14C0.624082 18.14 1.13 17.6341 1.13 17.01C1.13 16.3859 0.624082 15.88 -1.19209e-07 15.88C-0.624082 15.88 -1.13 16.3859 -1.13 17.01C-1.13 17.6341 -0.624082 18.14 -1.19209e-07 18.14Z" fill="#F3BCC5"/>
+</g>
+</g>
+</g>
+<g id="Clip path group_3">
+<mask id="mask3_0_710" style="mask-type:luminance" maskUnits="userSpaceOnUse" x="-3" y="2" width="18" height="13">
+<g id="clippath-3">
+<path id="Vector_7" d="M14.17 2.83H-2.84V14.17H14.17V2.83Z" fill="white"/>
+</g>
+</mask>
+<g mask="url(#mask3_0_710)">
+<g id="Group_4">
+<path id="Vector_8" d="M5.67 9.63C6.29408 9.63 6.8 9.12408 6.8 8.5C6.8 7.87592 6.29408 7.37 5.67 7.37C5.04592 7.37 4.54 7.87592 4.54 8.5C4.54 9.12408 5.04592 9.63 5.67 9.63Z" fill="#F3BCC5"/>
+</g>
+</g>
+</g>
+<g id="Clip path group_4">
+<mask id="mask4_0_710" style="mask-type:luminance" maskUnits="userSpaceOnUse" x="2" y="-6" width="18" height="12">
+<g id="clippath-5">
+<path id="Vector_9" d="M19.84 -5.67H2.83V5.67H19.84V-5.67Z" fill="white"/>
+</g>
+</mask>
+<g mask="url(#mask4_0_710)">
+<g id="Group_5">
+<path id="Vector_10" d="M11.34 1.13C11.9641 1.13 12.47 0.624082 12.47 -1.19209e-07C12.47 -0.624082 11.9641 -1.13 11.34 -1.13C10.7159 -1.13 10.21 -0.624082 10.21 -1.19209e-07C10.21 0.624082 10.7159 1.13 11.34 1.13Z" fill="#F3BCC5"/>
+</g>
+</g>
+</g>
+<g id="Clip path group_5">
+<mask id="mask5_0_710" style="mask-type:luminance" maskUnits="userSpaceOnUse" x="-9" y="-6" width="18" height="12">
+<g id="clippath-6">
+<path id="Vector_11" d="M8.51 -5.67H-8.5V5.67H8.51V-5.67Z" fill="white"/>
+</g>
+</mask>
+<g mask="url(#mask5_0_710)">
+<g id="Group_6">
+<path id="Vector_12" d="M-1.19209e-07 1.13C0.624082 1.13 1.13 0.624082 1.13 -1.19209e-07C1.13 -0.624082 0.624082 -1.13 -1.19209e-07 -1.13C-0.624082 -1.13 -1.13 -0.624082 -1.13 -1.19209e-07C-1.13 0.624082 -0.624082 1.13 -1.19209e-07 1.13Z" fill="#F3BCC5"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+</pattern><clipPath id="clip0_0_710">
+<rect width="11.34" height="17.01" fill="white"/>
+</clipPath>
+</defs>
+</svg>

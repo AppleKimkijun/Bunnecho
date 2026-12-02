@@ -22,7 +22,7 @@ const DEFAULT_COLORS: TrafficLightColors = {
 const CONFIG = trafficLightConfig as WindowTrafficLightConfig;
 
 export function getTrafficLightColors(
-  windowId: TrafficLightWindowKey,
+  windowId?: TrafficLightWindowKey,
 ): TrafficLightColors {
-  return CONFIG[windowId] ?? DEFAULT_COLORS;
+  return (windowId && CONFIG[windowId]) || DEFAULT_COLORS;
 }

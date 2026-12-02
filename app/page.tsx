@@ -8,15 +8,15 @@ import {
   useState,
 } from "react";
 import {
-  createDefaultWindowLayouts,
   clampLayout,
   DEFAULT_WINDOW_Z_ORDER,
   REFERENCE_VIEWPORT,
-  DESKTOP_WINDOW_TITLE_BAR_HEIGHT,
+  REFERENCE_WINDOW_LAYOUTS,
   DesktopWindow,
   type DesktopWindowId,
   type WindowLayout,
 } from "@/components/desktop-window";
+import { useWindowLayoutStore } from "@/lib/window-layout-store";
 import { useRouter } from "next/navigation";
 import { addPhoto } from "@/lib/photo-store";
 import { upsertRawPhoto } from "@/lib/photo-raw-store";
@@ -227,10 +227,6 @@ const FRAME_GRID_SLOTS: Array<{
   { filterId: "bunny", thumbSrc: "/img/frame/bunny.png" },
   { filterId: "lop_bunny", thumbSrc: "/img/frame/lop_bunny.png" },
   { filterId: "cloud", thumbSrc: "/img/frame/3_구름.png" },
-  { filterId: null, thumbSrc: null },
-  { filterId: null, thumbSrc: null },
-  { filterId: null, thumbSrc: null },
-  { filterId: null, thumbSrc: null },
   { filterId: null, thumbSrc: null },
 ];
 
@@ -485,24 +481,45 @@ export default function Home() {
   const [particleElapsedMs, setParticleElapsedMs] = useState(0);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const [isLayoutMounted, setIsLayoutMounted] = useState(false);
-  const [desktopScale, setDesktopScale] = useState(1);
-  const [desktopHeight, setDesktopHeight] = useState(REFERENCE_VIEWPORT.height);
-  const [customWindowLayouts, setCustomWindowLayouts] = useState<Record<
-    DesktopWindowId,
-    WindowLayout
-  > | null>(null);
+  const [desktopSize, setDesktopSize] = useState(REFERENCE_VIEWPORT);
+  const { width, height } = desktopSize;
+  const desktopScale = Math.min(width / REFERENCE_VIEWPORT.width, height / REFERENCE_VIEWPORT.height);
+  const desktopWidth = width / desktopScale;
+  const desktopHeight = height / desktopScale;
+  const widthRatio = desktopWidth / REFERENCE_VIEWPORT.width;
+  const heightRatio = desktopHeight / REFERENCE_VIEWPORT.height;
+  const savedLayouts = useWindowLayoutStore((state) => state.layouts);
+  const saveReferenceLayout = useWindowLayoutStore((state) => state.saveLayout);
+  const saveLayout = useCallback((id: DesktopWindowId, layout: WindowLayout) => {
+    saveReferenceLayout(id, {
+      x: layout.x / widthRatio,
+      y: layout.y / heightRatio,
+      width: layout.width / widthRatio,
+      height: layout.height / heightRatio,
+    });
+  }, [heightRatio, saveReferenceLayout, widthRatio]);
   const [windowZOrder, setWindowZOrder] = useState<DesktopWindowId[]>(
     DEFAULT_WINDOW_Z_ORDER,
   );
-  const baseWindowLayouts = customWindowLayouts ?? createDefaultWindowLayouts(desktopHeight);
+  const baseWindowLayouts = { ...REFERENCE_WINDOW_LAYOUTS, ...savedLayouts };
+  const fitWindow = (id: DesktopWindowId, minWidth: number, minHeight: number) => {
+    const { x, y, width, height } = baseWindowLayouts[id];
+    return clampLayout({
+      x: x * widthRatio,
+      y: y * heightRatio,
+      width: width * widthRatio,
+      height: height * heightRatio,
+    }, minWidth, minHeight, desktopHeight, desktopWidth);
+  };
   const windowLayouts = isLayoutMounted ? {
-    camera: clampLayout(baseWindowLayouts.camera, 280, 300, desktopHeight),
-    particle: clampLayout(baseWindowLayouts.particle, 260, 140, desktopHeight),
-    frame: clampLayout(baseWindowLayouts.frame, 260, 160, desktopHeight),
+    camera: fitWindow("camera", 280, 300),
+    particle: fitWindow("particle", 260, 140),
+    frame: fitWindow("frame", 260, 160),
+    airdrop: fitWindow("airdrop", 190, 165),
   } : null;
 
+  const desktopRef = useRef<HTMLElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  const particlePanelRef = useRef<HTMLDivElement | null>(null);
   const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(
     null,
   );
@@ -574,17 +591,20 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    const updateDesktopScale = () => {
-      const widthScale = window.innerWidth / REFERENCE_VIEWPORT.width;
-      const fitScale = Math.min(widthScale, window.innerHeight / 900);
-      const scale = (widthScale + fitScale) / 2;
-      setDesktopScale(scale);
-      setDesktopHeight(window.innerHeight / scale);
+    const desktop = desktopRef.current;
+    if (!desktop) return;
+
+    const updateDesktopSize = () => {
+      const { clientWidth: width, clientHeight: height } = desktop;
+      if (width <= 0 || height <= 0) return;
+      setDesktopSize({ width, height });
+      setIsLayoutMounted(true);
     };
-    updateDesktopScale();
-    setIsLayoutMounted(true);
-    window.addEventListener("resize", updateDesktopScale);
-    return () => window.removeEventListener("resize", updateDesktopScale);
+
+    updateDesktopSize();
+    const observer = new ResizeObserver(updateDesktopSize);
+    observer.observe(desktop);
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
@@ -631,52 +651,11 @@ export default function Home() {
     setSelectedFilterId((prev) => selectFrame(prev, filterId));
   }, []);
 
-  const updateWindowLayout = useCallback(
-    (windowId: DesktopWindowId, layout: WindowLayout) => {
-      setCustomWindowLayouts((prev) => {
-        const base =
-          prev ??
-          createDefaultWindowLayouts(desktopHeight);
-        return { ...base, [windowId]: layout };
-      });
-    },
-    [desktopHeight],
-  );
-
   const getWindowZIndex = useCallback(
     (windowId: DesktopWindowId) =>
       HOME_LAYOUT.zIndex.windowBase + windowZOrder.indexOf(windowId),
     [windowZOrder],
   );
-
-  useEffect(() => {
-    const panel = particlePanelRef.current;
-    if (!panel || !windowLayouts) {
-      return;
-    }
-
-    const syncParticleWindowHeight = () => {
-      const requiredWindowHeight =
-        panel.scrollHeight + DESKTOP_WINDOW_TITLE_BAR_HEIGHT;
-      if (requiredWindowHeight <= windowLayouts.particle.height + 1) {
-        return;
-      }
-
-      updateWindowLayout("particle", {
-        ...windowLayouts.particle,
-        height: requiredWindowHeight,
-      });
-    };
-
-    syncParticleWindowHeight();
-
-    const observer = new ResizeObserver(syncParticleWindowHeight);
-    observer.observe(panel);
-
-    return () => {
-      observer.disconnect();
-    };
-  }, [updateWindowLayout, windowLayouts]);
 
   useEffect(() => {
     if (selectedParticlePreset.id === "none") {
@@ -727,6 +706,17 @@ export default function Home() {
       });
 
       streamRef.current = stream;
+      const track = stream.getVideoTracks()[0];
+      const capabilities = track?.getCapabilities?.() as (MediaTrackCapabilities & {
+        zoom?: { min: number; max: number };
+      }) | undefined;
+      if (capabilities?.zoom && capabilities.zoom.min <= 0.5 && capabilities.zoom.max >= 0.5) {
+        const zoom: MediaTrackConstraintSet & { zoom: number } = { zoom: 0.5 };
+        await track.applyConstraints({ advanced: [zoom] }).catch((error) => {
+          console.warn("카메라 0.5배 줌을 적용하지 못했습니다.", error);
+        });
+      }
+
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
@@ -982,8 +972,7 @@ export default function Home() {
     const CAPTURE_X_NUDGE_PX = 0;
 
 
-    // 미리보기(첫 화면)는 object-cover로 렌더링된다.
-    // 캡처도 동일한 cover 크롭 + 미러링 + 프레임 위치(뷰포트 픽셀)를 그대로 적용한다.
+    // 미리보기와 같은 중앙 크롭을 캡처에도 적용한다.
     const scale = Math.max(outWidth / width, outHeight / height);
     const renderWidth = width * scale;
     const renderHeight = height * scale;
@@ -1239,55 +1228,72 @@ export default function Home() {
   );
 
   return (
-    <main className="fixed inset-0 h-[100dvh] w-full overflow-hidden bg-white text-neutral-900">
+    <main ref={desktopRef} className="fixed inset-0 h-[100dvh] w-full overflow-hidden bg-white text-neutral-900">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden bg-[#e4e6ed]">
+        <div className="absolute left-1/2 top-1/2 aspect-[1512/982] w-[max(100vw,153.972dvh)] -translate-x-1/2 -translate-y-1/2 overflow-hidden">
+          {/* Match the Figma image crop, including the hidden macOS menu bar. */}
+          <img
+            src="/img/exhibition/desktop.png"
+            alt=""
+            className="absolute left-1/2 top-[-2.36%] h-[105.62%] w-[109.72%] max-w-none -translate-x-1/2 object-fill"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#ffe8e8] to-white opacity-55 mix-blend-soft-light" />
+        </div>
+      </div>
       <div
-        className="absolute left-1/2 top-0 origin-top-left"
+        className="absolute left-0 top-0 origin-top-left"
         style={{
-          width: REFERENCE_VIEWPORT.width,
+          width: desktopWidth,
           height: desktopHeight,
-          transform: `scale(${desktopScale}) translateX(-50%)`,
+          transform: `scale(${desktopScale})`,
           visibility: isLayoutMounted ? "visible" : "hidden",
         }}
       >
-      <div className="pointer-events-none absolute inset-x-0 top-0 grid grid-cols-3 items-center px-[25px] pt-[18px] text-[16px] font-semibold tracking-tight text-[#858585]">
+      <div className="pointer-events-none absolute inset-x-0 top-0 grid grid-cols-3 items-center px-[32px] pt-[17px] text-[20px] font-semibold tracking-tight text-[#858585]">
         <span>The Echo Callaing me</span>
         <span className="text-center font-normal">Blushing Mood Makeup</span>
         <span className="text-right">The Echo Callaing me</span>
       </div>
 
-      <div className="pointer-events-none absolute left-[25px] top-[60px] flex h-[calc(33.6%-90px)] flex-col justify-center">
-        <p className="font-display-elegant text-[36px] font-semibold text-[#8d8a8a]">Bunnecho</p>
-        <h1 className="mt-1 text-[66px] leading-none font-semibold tracking-[-0.07em] text-[#cc93a6]">photo booth</h1>
-      </div>
-
-      <div className="pointer-events-none absolute left-[580px] top-[60px] flex h-[calc(33.6%-90px)] w-[182px] flex-col justify-center text-[#858585]">
-        <p className="text-xs">Experience</p>
-        <p className="mt-2 text-sm leading-[1.15]">Signature Frames<br />Playful Particles<br />Photo Capture</p>
-        <p className="mt-12 text-xs">Journey</p>
-        <p className="mt-2 text-sm leading-[1.15]">Capture<br />Send<br />Bunnecho Hideout</p>
-      </div>
-
-      <div className="pointer-events-none absolute right-[25px] top-[60px] flex h-[calc(33.6%-90px)] w-[632px] flex-col justify-center text-[#777]">
-        <p className="text-sm">Description</p>
-        <p className="mt-2 text-[16px] leading-[1.32]">
-          Capture a moment of your own with Bunnecho&apos;s signature frames and playful particles. Choose your favorite details, take a photo, and press &apos;Send&apos; to step into Bunnecho&apos;s little hideout.
-        </p>
-        <p className="mt-5 text-[16px] leading-[1.32]">
-          Bunnecho is a cozy little space to pause and unwind from the rush of everyday life. A place where shy excitement and small moments come together to tell your own story. Step into our little rabbit hole and make a moment of your own.
-        </p>
-      </div>
+      <img src="/img/exhibition/wordmark.svg" alt="Bunnecho" width={298} height={48} className="pointer-events-none absolute left-[1.927%] top-[9.167%]" />
+      {windowLayouts ? (
+        <DesktopWindow
+          windowId="airdrop"
+          scale={desktopScale}
+          canvasHeight={desktopHeight}
+          canvasWidth={desktopWidth}
+          layout={windowLayouts.airdrop}
+          zIndex={getWindowZIndex("airdrop")}
+          onFocus={() => bringWindowToFront("airdrop")}
+          onLayoutChange={(layout) => saveLayout("airdrop", layout)}
+          titleBar={<span className="text-sm font-semibold">AirDrop</span>}
+        >
+          <div aria-hidden="true" className="flex min-h-0 flex-1 flex-col bg-white text-center text-black">
+            <p className="shrink-0 px-2 py-2 text-[10px]">BUNNECHO would like to share a photo</p>
+            <div className="relative min-h-0 flex-1 overflow-hidden [container-type:size]">
+              <div className="absolute left-1/2 top-1/2 aspect-[906/600] w-[max(100%,151cqh)] -translate-x-1/2 -translate-y-1/2 overflow-hidden">
+                <img src="/img/exhibition/airdrop.png" alt="" draggable={false} className="absolute left-[-8.94%] top-[-0.05%] h-[199.06%] w-[117.88%] max-w-none select-none" />
+              </div>
+            </div>
+            <div className="grid h-[35px] shrink-0 grid-cols-2 items-center divide-x divide-neutral-200 text-sm text-[#007aff]">
+              <span>Decline</span><span>Accept</span>
+            </div>
+          </div>
+        </DesktopWindow>
+      ) : null}
 
       {windowLayouts ? (
         <DesktopWindow
           scale={desktopScale}
           canvasHeight={desktopHeight}
+          canvasWidth={desktopWidth}
           windowId="camera"
           layout={windowLayouts.camera}
           zIndex={getWindowZIndex("camera")}
           onFocus={() => bringWindowToFront("camera")}
-          onLayoutChange={(layout) => updateWindowLayout("camera", layout)}
+          onLayoutChange={(layout) => saveLayout("camera", layout)}
           titleBar={
-            <span className="font-display-elegant text-xl font-semibold text-[#8d8a8a]">Bunnecho</span>
+            <img src="/img/exhibition/wordmark.svg" alt="Bunnecho" width={104} height={17} />
           }
         >
             <div
@@ -1456,11 +1462,12 @@ export default function Home() {
         <DesktopWindow
           scale={desktopScale}
           canvasHeight={desktopHeight}
+          canvasWidth={desktopWidth}
           windowId="particle"
           layout={windowLayouts.particle}
           zIndex={getWindowZIndex("particle")}
           onFocus={() => bringWindowToFront("particle")}
-          onLayoutChange={(layout) => updateWindowLayout("particle", layout)}
+          onLayoutChange={(layout) => saveLayout("particle", layout)}
           titleBar={
             <WindowTitleBarText
               windowTitle="Window Title"
@@ -1470,7 +1477,6 @@ export default function Home() {
           }
         >
             <div
-              ref={particlePanelRef}
               className="flex h-full min-h-0 items-center justify-between gap-1 overflow-hidden bg-white px-2 py-2"
             >
               {PARTICLE_UI_PRESETS.map((particlePreset) => {
@@ -1511,11 +1517,12 @@ export default function Home() {
         <DesktopWindow
           scale={desktopScale}
           canvasHeight={desktopHeight}
+          canvasWidth={desktopWidth}
           windowId="frame"
           layout={windowLayouts.frame}
           zIndex={getWindowZIndex("frame")}
           onFocus={() => bringWindowToFront("frame")}
-          onLayoutChange={(layout) => updateWindowLayout("frame", layout)}
+          onLayoutChange={(layout) => saveLayout("frame", layout)}
           titleBar={
             <WindowTitleBarText
               windowTitle="Window Title"
@@ -1524,7 +1531,7 @@ export default function Home() {
             />
           }
         >
-            <div className="grid h-full min-h-0 grid-cols-4 grid-rows-2 gap-x-3 gap-y-7 overflow-auto bg-white p-6">
+            <div className="grid h-full min-h-0 grid-cols-4 grid-rows-1 place-items-center gap-3 overflow-hidden bg-white p-3 [container-type:size]">
               {FRAME_GRID_SLOTS.map((slot, index) => {
                 const selected =
                   slot.filterId !== null &&
@@ -1538,7 +1545,7 @@ export default function Home() {
                         key={`frame-slot-${index}`}
                         type="button"
                         onClick={() => toggleFilterSelection(slot.filterId!)}
-                        className={`flex aspect-square items-center justify-center overflow-hidden rounded-md bg-[#b5b5b5] transition ${
+                        className={`flex aspect-square w-[min(100%,100cqh)] items-center justify-center overflow-hidden rounded-md bg-[#b5b5b5] transition ${
                           selected ? "ring-2 ring-violet-400" : ""
                         }`}
                       >
@@ -1552,7 +1559,7 @@ export default function Home() {
                   return (
                     <div
                       key={`frame-slot-${index}`}
-                      className="aspect-square rounded-md bg-[#b5b5b5]"
+                      className="aspect-square w-[min(100%,100cqh)] rounded-md bg-[#b5b5b5]"
                       aria-hidden
                     />
                   );
@@ -1568,7 +1575,7 @@ export default function Home() {
                         toggleFilterSelection(slot.filterId);
                       }
                     }}
-                    className={`flex aspect-square items-center justify-center overflow-hidden rounded-md bg-[#b5b5b5] p-1 transition ${
+                    className={`flex aspect-square w-[min(100%,100cqh)] items-center justify-center overflow-hidden rounded-md bg-[#b5b5b5] p-1 transition ${
                       selected ? "ring-2 ring-violet-400" : ""
                     } ${isSelectable ? "" : "cursor-default opacity-90"}`}
                   >
