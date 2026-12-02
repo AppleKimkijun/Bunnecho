@@ -466,10 +466,9 @@ export default function ShareFacePage() {
     };
   }, [memoFaces.length, shapeVersion]);
 
-  const handleRemoveHoveredBubble = async () => {
-    if (!hoveredBubbleId) return;
+  const handleRemoveBubble = async (id: string) => {
     try {
-      const response = await fetch(`/api/exhibition?id=${encodeURIComponent(hoveredBubbleId)}`, {
+      const response = await fetch(`/api/exhibition?id=${encodeURIComponent(id)}`, {
         method: "DELETE",
       });
       if (!response.ok) throw new Error("공유 사진 삭제 실패");
@@ -478,14 +477,14 @@ export default function ShareFacePage() {
       return;
     }
 
-    removeSharedFace(hoveredBubbleId);
+    removeSharedFace(id);
     bubblesRef.current = bubblesRef.current.filter(
-      (bubble) => bubble.id !== hoveredBubbleId,
+      (bubble) => bubble.id !== id,
     );
     setBubbles((current) =>
-      current.filter((bubble) => bubble.id !== hoveredBubbleId),
+      current.filter((bubble) => bubble.id !== id),
     );
-    setHoveredBubbleId((current) => current === hoveredBubbleId ? null : current);
+    setHoveredBubbleId((current) => current === id ? null : current);
     setConnectionStatus("");
   };
 
@@ -545,7 +544,9 @@ export default function ShareFacePage() {
                 top: hoveredBubble.y + hoveredBubble.size / 2,
                 transform: "translate(-50%, -50%)",
               }}
-              onClick={handleRemoveHoveredBubble}
+              onPointerMove={(event) => event.stopPropagation()}
+              onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+              onClick={() => void handleRemoveBubble(hoveredBubble.id)}
             >
               <svg
                 width={hoveredBubble.size * 1.15}

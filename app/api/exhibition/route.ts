@@ -28,7 +28,7 @@ for _, entry in ipairs(redis.call('XRANGE', KEYS[1], '-', '+')) do
         end
       end
       table.sort(indices)
-      if cutoutId == '' or table.concat(indices, '+') == cutoutId then
+      if cutoutId == '' or tostring(table.concat(indices, '+')) == cutoutId then
         removed = true
       else
         table.insert(remaining, cutout)
