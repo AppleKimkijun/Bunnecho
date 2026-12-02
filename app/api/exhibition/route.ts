@@ -9,11 +9,47 @@ const maxBytes = 2_000_000;
 const ttlSeconds = 600;
 const headers = { "Cache-Control": "private, no-store" };
 
+const deleteCutout = `
+local photoId, cutoutId = ARGV[1], ARGV[2]
+local entries, remaining, removed = {}, {}, false
+
+for _, entry in ipairs(redis.call('XRANGE', KEYS[1], '-', '+')) do
+  local photo = cjson.decode(entry[2][2])
+  local storedId = photo.photoId or entry[1]
+  if storedId == photoId then
+    table.insert(entries, entry[1])
+    remaining = {}
+    for _, cutout in ipairs(photo.cutouts or photo) do
+      local indices, seen = {}, {}
+      for _, index in ipairs(cutout.frameIndices) do
+        if not seen[index] then
+          table.insert(indices, index)
+          seen[index] = true
+        end
+      end
+      table.sort(indices)
+      if cutoutId == '' or table.concat(indices, '+') == cutoutId then
+        removed = true
+      else
+        table.insert(remaining, cutout)
+      end
+    end
+  end
+end
+
+if not removed then return 0 end
+local photo = cjson.encode({photoId = photoId, cutouts = remaining})
+redis.call('XDEL', KEYS[1], unpack(entries))
+local id = redis.call('XADD', KEYS[1], 'MAXLEN', '=', 8, '*', 'photo', photo)
+redis.call('PUBLISH', ARGV[3], id)
+return 1
+`;
+
 function json(value: unknown, status = 200) {
   return Response.json(value, { status, headers });
 }
 
-async function run(request: Request, publish: boolean) {
+async function run(request: Request, action: "read" | "publish" | "delete") {
   const url = process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN;
   if (!url || !token) {
@@ -21,7 +57,7 @@ async function run(request: Request, publish: boolean) {
   }
 
   const params = new URL(request.url).searchParams;
-  if (!publish && params.get("live") === "1") {
+  if (action === "read" && params.get("live") === "1") {
     try {
       const subscription = await fetch(new URL(`/subscribe/${channel}`, url), {
         method: "POST",
@@ -44,7 +80,13 @@ async function run(request: Request, publish: boolean) {
     return json({ error: "잘못된 조회 위치입니다." }, 400);
   }
   let command: unknown[] = ["XRANGE", key, `(${after}`, "+", "COUNT", 1];
-  if (publish) {
+  if (action === "delete") {
+    const id = params.get("id") ?? "";
+    const match = /^([\w-]{1,80})(?::(-?\d{1,16}(?:\+-?\d{1,16}){0,7}))?$/.exec(id);
+    if (!match) return json({ error: "잘못된 컷아웃 ID입니다." }, 400);
+    command = ["EVAL", deleteCutout, 1, key, match[1], match[2] ?? "", channel];
+  }
+  if (action === "publish") {
     const reader = request.body?.getReader();
     if (!reader) return json({ error: "공유 이미지가 없습니다." }, 400);
     const chunks: Uint8Array[] = [];
@@ -92,13 +134,14 @@ async function run(request: Request, publish: boolean) {
     if (!response.ok) throw new Error(`Redis HTTP ${response.status}`);
     const { result, error } = await response.json();
     if (error) throw new Error("Redis command failed");
-    if (publish) return json({ ok: true, id: result });
+    if (action === "delete") return json({ ok: true });
+    if (action === "publish") return json({ ok: true, id: result });
     const entry = result?.[0];
     if (!entry) return json(null);
     const photo = JSON.parse(entry[1][1]);
     return json(Array.isArray(photo)
       ? { id: entry[0], photoId: entry[0], cutouts: photo }
-      : { id: entry[0], photoId: photo.photoId, cutouts: photo.cutouts });
+      : { id: entry[0], photoId: photo.photoId, cutouts: Array.isArray(photo.cutouts) ? photo.cutouts : [] });
   } catch (error) {
     console.error("Exhibition relay failed", error);
     return json({ error: "전시 공유에 연결할 수 없습니다." }, 502);
@@ -106,9 +149,13 @@ async function run(request: Request, publish: boolean) {
 }
 
 export function GET(request: Request) {
-  return run(request, false);
+  return run(request, "read");
 }
 
 export function POST(request: Request) {
-  return run(request, true);
+  return run(request, "publish");
+}
+
+export function DELETE(request: Request) {
+  return run(request, "delete");
 }

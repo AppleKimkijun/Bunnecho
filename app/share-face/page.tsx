@@ -466,8 +466,15 @@ export default function ShareFacePage() {
     };
   }, [memoFaces.length, shapeVersion]);
 
-  const handleRemoveHoveredBubble = () => {
-    if (!hoveredBubbleId) {
+  const handleRemoveHoveredBubble = async () => {
+    if (!hoveredBubbleId) return;
+    try {
+      const response = await fetch(`/api/exhibition?id=${encodeURIComponent(hoveredBubbleId)}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) throw new Error("공유 사진 삭제 실패");
+    } catch {
+      setConnectionStatus("사진을 삭제하지 못했습니다. 다시 시도해 주세요.");
       return;
     }
 
@@ -478,7 +485,8 @@ export default function ShareFacePage() {
     setBubbles((current) =>
       current.filter((bubble) => bubble.id !== hoveredBubbleId),
     );
-    setHoveredBubbleId(null);
+    setHoveredBubbleId((current) => current === hoveredBubbleId ? null : current);
+    setConnectionStatus("");
   };
 
   return (
