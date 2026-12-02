@@ -269,7 +269,11 @@ export default function ShareFacePage() {
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
   const [hoveredBubbleId, setHoveredBubbleId] = useState<string | null>(null);
 
-  const memoFaces = useMemo(() => sharedFaces, [sharedFaces]);
+  const [unreadableFaces, setUnreadableFaces] = useState<Map<string, string>>(() => new Map());
+  const memoFaces = useMemo(
+    () => sharedFaces.filter((item) => unreadableFaces.get(item.id) !== item.dataUrl),
+    [sharedFaces, unreadableFaces],
+  );
   const hoveredBubble = useMemo(
     () => bubbles.find((bubble) => bubble.id === hoveredBubbleId) ?? null,
     [bubbles, hoveredBubbleId],
@@ -304,14 +308,20 @@ export default function ShareFacePage() {
 
   useEffect(() => {
     let cancelled = false;
+    const unreadable = new Map<string, string>();
     void Promise.all(
-      memoFaces.map(async (item): Promise<[string, CachedShape]> => {
+      sharedFaces.map(async (item): Promise<[string, CachedShape] | null> => {
         const cached = shapesRef.current.get(item.id);
         if (cached?.src === item.dataUrl) return [item.id, cached];
 
         const image = new Image();
         image.src = item.dataUrl;
-        await image.decode();
+        try {
+          await image.decode();
+        } catch {
+          unreadable.set(item.id, item.dataUrl);
+          return null;
+        }
         const scale = Math.min(
           1,
           384 / Math.max(image.naturalWidth, image.naturalHeight),
@@ -340,7 +350,8 @@ export default function ShareFacePage() {
     )
       .then((entries) => {
         if (cancelled) return;
-        shapesRef.current = new Map(entries);
+        shapesRef.current = new Map(entries.filter((entry) => entry !== null));
+        setUnreadableFaces(unreadable);
         setShapeVersion((version) => version + 1);
       })
       .catch((error) =>
@@ -349,7 +360,7 @@ export default function ShareFacePage() {
     return () => {
       cancelled = true;
     };
-  }, [memoFaces]);
+  }, [sharedFaces]);
 
   useEffect(() => {
     const width = containerRef.current?.clientWidth ?? window.innerWidth;
