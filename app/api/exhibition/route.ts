@@ -6,7 +6,6 @@ const namespace = process.env.NODE_ENV === "development" ? "bunnecho:exhibition:
 const key = `${namespace}:photos`;
 const channel = `${namespace}:updates`;
 const maxBytes = 2_000_000;
-const ttlSeconds = 600;
 const headers = { "Cache-Control": "private, no-store" };
 
 const deleteCutout = `
@@ -40,7 +39,7 @@ end
 if not removed then return 0 end
 local photo = cjson.encode({photoId = photoId, cutouts = remaining})
 redis.call('XDEL', KEYS[1], unpack(entries))
-local id = redis.call('XADD', KEYS[1], 'MAXLEN', '=', 8, '*', 'photo', photo)
+local id = redis.call('XADD', KEYS[1], '*', 'photo', photo)
 redis.call('PUBLISH', ARGV[3], id)
 return 1
 `;
@@ -118,8 +117,8 @@ async function run(request: Request, action: "read" | "publish" | "delete") {
     }
     command = [
       "EVAL",
-      "local id = redis.call('XADD', KEYS[1], 'MAXLEN', '=', 8, '*', 'photo', ARGV[1]); redis.call('EXPIRE', KEYS[1], ARGV[2]); redis.call('PUBLISH', ARGV[3], id); return id",
-      1, key, JSON.stringify({ photoId, cutouts }), ttlSeconds, channel,
+      "local id = redis.call('XADD', KEYS[1], '*', 'photo', ARGV[1]); redis.call('PERSIST', KEYS[1]); redis.call('PUBLISH', ARGV[2], id); return id",
+      1, key, JSON.stringify({ photoId, cutouts }), channel,
     ];
   }
 

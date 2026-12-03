@@ -18,6 +18,7 @@ const SERVER_SNAPSHOT: SharedFaceItem[] = [];
 
 let isHydrated = false;
 let cachedItems: SharedFaceItem[] = [];
+let storageFull = false;
 
 function canUseStorage() {
   return typeof window !== "undefined";
@@ -31,6 +32,8 @@ function readRaw() {
   if (!canUseStorage()) {
     return [] as SharedFaceItem[];
   }
+
+  if (storageFull) return cachedItems;
 
   const raw = window.localStorage.getItem(STORAGE_KEY);
   if (!raw) {
@@ -115,7 +118,14 @@ function writeRaw(items: SharedFaceItem[]) {
   }
 
   cachedItems = sortByCreatedAt(items);
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cachedItems));
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cachedItems));
+    storageFull = false;
+  } catch (error) {
+    if (!(error instanceof DOMException) || error.name !== "QuotaExceededError") throw error;
+    // Redis keeps the shared history when the browser's local cache fills up.
+    storageFull = true;
+  }
   window.dispatchEvent(new Event(SYNC_EVENT));
 }
 
