@@ -12,7 +12,7 @@ import {
   type TrafficLightColors,
 } from "@/lib/window-traffic-lights";
 
-export type DesktopWindowId = "camera" | "particle" | "frame" | "airdrop";
+export type DesktopWindowId = "camera" | "particle" | "frame" | "airdrop" | "hideout";
 
 export type WindowLayout = {
   x: number;
@@ -28,6 +28,7 @@ const WINDOW_MIN_WIDTH: Record<DesktopWindowId, number> = {
   particle: 260,
   frame: 260,
   airdrop: 190,
+  hideout: 205,
 };
 
 const WINDOW_MIN_HEIGHT: Record<DesktopWindowId, number> = {
@@ -35,6 +36,7 @@ const WINDOW_MIN_HEIGHT: Record<DesktopWindowId, number> = {
   particle: 140,
   frame: 160,
   airdrop: 165,
+  hideout: 224,
 };
 
 export const DESKTOP_WINDOW_TITLE_BAR_HEIGHT = 36;
@@ -45,6 +47,7 @@ export const DEFAULT_WINDOW_Z_ORDER: DesktopWindowId[] = [
   "frame",
   "particle",
   "airdrop",
+  "hideout",
 ];
 
 /** 1920×1080 전시 화면 기준 — 다른 해상도는 같은 배율로 맞춤 */
@@ -56,6 +59,7 @@ export const REFERENCE_WINDOW_LAYOUTS: Record<DesktopWindowId, WindowLayout> = {
   particle: { x: 1272.8, y: 545.65, width: 541, height: 189.57 },
   frame: { x: 1170.8, y: 780, width: 682, height: 220 },
   airdrop: { x: 1307, y: 214, width: 213, height: 253 },
+  hideout: { x: 1594.52, y: 89, width: 273, height: 224 },
 };
 
 /** @deprecated REFERENCE_WINDOW_LAYOUTS 사용 */
@@ -76,6 +80,7 @@ export function createDefaultWindowLayouts(
     particle: fitHeight(layouts.particle),
     frame: fitHeight(layouts.frame),
     airdrop: fitHeight(layouts.airdrop),
+    hideout: fitHeight(layouts.hideout),
   };
 }
 
@@ -263,7 +268,8 @@ export function DesktopWindow({
 
   const minWidth = WINDOW_MIN_WIDTH[windowId];
   const minHeight = WINDOW_MIN_HEIGHT[windowId];
-  const trafficLightColors = getTrafficLightColors(windowId === "airdrop" ? undefined : windowId);
+  const bare = windowId === "hideout";
+  const trafficLightColors = getTrafficLightColors(windowId === "airdrop" || bare ? undefined : windowId);
 
   useEffect(() => {
     const handlePointerMove = (event: PointerEvent) => {
@@ -368,7 +374,7 @@ export function DesktopWindow({
 
   return (
     <div
-      className="absolute touch-none"
+      className={`absolute touch-none ${bare ? "cursor-grab select-none active:cursor-grabbing" : ""}`}
       style={{
         left: layout.x,
         top: layout.y,
@@ -376,26 +382,34 @@ export function DesktopWindow({
         height: layout.height,
         zIndex,
       }}
-      onPointerDown={onFocus}
+      onPointerDown={(event) => {
+        if (bare && !(event.target as Element).closest("a, button")) {
+          handleTitleBarPointerDown(event);
+        } else {
+          onFocus();
+        }
+      }}
     >
       <div className="relative h-full">
-        <MacWindow
-          titleBar={titleBar}
-          trafficLightColors={trafficLightColors}
-          onTitleBarPointerDown={handleTitleBarPointerDown}
-        >
-          {children}
-        </MacWindow>
+        {bare ? children : (
+          <MacWindow
+            titleBar={titleBar}
+            trafficLightColors={trafficLightColors}
+            onTitleBarPointerDown={handleTitleBarPointerDown}
+          >
+            {children}
+          </MacWindow>
+        )}
 
         <ResizeHandle
           edge="e"
-          className="top-9 right-0 bottom-2 w-2"
+          className={bare ? "top-2 right-0 bottom-2 w-2" : "top-9 right-0 bottom-2 w-2"}
           cursor="ew-resize"
           onResizeStart={handleResizePointerDown}
         />
         <ResizeHandle
           edge="w"
-          className="top-9 bottom-2 left-0 w-2"
+          className={bare ? "top-2 bottom-2 left-0 w-2" : "top-9 bottom-2 left-0 w-2"}
           cursor="ew-resize"
           onResizeStart={handleResizePointerDown}
         />
@@ -407,7 +421,7 @@ export function DesktopWindow({
         />
         <ResizeHandle
           edge="n"
-          className="top-9 right-2 left-2 h-1"
+          className={bare ? "top-0 right-2 left-2 h-2" : "top-9 right-2 left-2 h-1"}
           cursor="ns-resize"
           onResizeStart={handleResizePointerDown}
         />
@@ -425,13 +439,13 @@ export function DesktopWindow({
         />
         <ResizeHandle
           edge="ne"
-          className="top-9 right-0 h-3 w-3"
+          className={bare ? "top-0 right-0 h-3 w-3" : "top-9 right-0 h-3 w-3"}
           cursor="nesw-resize"
           onResizeStart={handleResizePointerDown}
         />
         <ResizeHandle
           edge="nw"
-          className="top-9 left-0 h-3 w-3"
+          className={bare ? "top-0 left-0 h-3 w-3" : "top-9 left-0 h-3 w-3"}
           cursor="nwse-resize"
           onResizeStart={handleResizePointerDown}
         />

@@ -228,7 +228,7 @@ const FRAME_GRID_SLOTS: Array<{
   { filterId: "bunny", thumbSrc: "/img/frame/bunny.png" },
   { filterId: "lop_bunny", thumbSrc: "/img/frame/lop_bunny.png" },
   { filterId: "cloud", thumbSrc: "/img/frame/3_구름.png" },
-  { filterId: null, thumbSrc: null },
+  { filterId: "heart_bunny", thumbSrc: "/img/frame/heart_bunny.png", label: "하트 버니 필터" },
 ];
 
 type OverlayRect = {
@@ -241,10 +241,11 @@ type OverlayRect = {
 function getFrameBox(face: FaceBox, filter: CameraFilter) {
   const height = Math.max(face.width, face.height) * filter.frameScale;
   const width = height * filter.frameWidthScale;
+  // The video rectangle is mirrored, but the frame PNG keeps its original orientation.
   const x =
     face.x +
     face.width / 2 -
-    width / 2 +
+    width / 2 -
     face.width * filter.frameOffsetXFaceRatio;
   const y =
     face.y +
@@ -509,7 +510,7 @@ export default function Home() {
       x: x * widthRatio,
       y: y * heightRatio,
       width: width * widthRatio,
-      height: height * heightRatio,
+      height: id === "hideout" && !savedLayouts.hideout ? height : height * heightRatio,
     }, minWidth, minHeight, desktopHeight, desktopWidth);
   };
   const windowLayouts = isLayoutMounted ? {
@@ -517,6 +518,7 @@ export default function Home() {
     particle: fitWindow("particle", 260, 140),
     frame: fitWindow("frame", 260, 160),
     airdrop: fitWindow("airdrop", 190, 165),
+    hideout: fitWindow("hideout", 205, 224),
   } : null;
 
   const desktopRef = useRef<HTMLElement | null>(null);
@@ -524,7 +526,6 @@ export default function Home() {
   const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(
     null,
   );
-  const frameImageMapRef = useRef<Record<string, HTMLImageElement>>({});
   const particleAnimationStartRef = useRef(0);
   const overlayImageRefs = useRef<Array<HTMLImageElement | null>>([]);
   const particleNodeRefs = useRef<Array<HTMLDivElement | null>>([]);
@@ -571,15 +572,6 @@ export default function Home() {
   }, [renderedParticles.length]);
 
   useEffect(() => {
-    CAMERA_FILTERS.forEach((filter) => {
-      if (!filter.frameImageSrc) {
-        return;
-      }
-      const image = new Image();
-      image.src = filter.frameImageSrc;
-      frameImageMapRef.current[filter.frameImageSrc] = image;
-    });
-
     PARTICLE_PRESETS.forEach((preset) => {
       if (!preset.imageSrc) {
         return;
@@ -926,21 +918,17 @@ export default function Home() {
 
     const captureScaleX = outWidth / viewportRect.width;
     const captureScaleY = outHeight / viewportRect.height;
-    const overlaySnapshot = overlayImageRefs.current
-      .map((overlayImage) => {
-        if (!overlayImage) {
-          return null;
-        }
-
-        const rect = overlayImage.getBoundingClientRect();
-        return {
-          x: (rect.left - viewportRect.left) * captureScaleX,
-          y: (rect.top - viewportRect.top) * captureScaleY,
-          width: rect.width * captureScaleX,
-          height: rect.height * captureScaleY,
-        } satisfies OverlayRect;
-      })
-      .filter((item): item is OverlayRect => item !== null);
+    const overlaySnapshot = overlayImageRefs.current.flatMap((image) => {
+      if (!image) return [];
+      const rect = image.getBoundingClientRect();
+      return [{
+        image,
+        x: (rect.left - viewportRect.left) * captureScaleX,
+        y: (rect.top - viewportRect.top) * captureScaleY,
+        width: rect.width * captureScaleX,
+        height: rect.height * captureScaleY,
+      }];
+    });
 
     const particleSnapshot = particleNodeRefs.current
       .map((particleNode) => {
@@ -1002,9 +990,18 @@ export default function Home() {
     setShowShutterFlash(true);
     window.setTimeout(() => setShowShutterFlash(false), 70);
     try {
-      await beautifyCapturedCanvas(rawCanvas);
+      await Promise.all(overlaySnapshot.map(({ image }) =>
+        image.complete && image.naturalWidth > 0 ? undefined : image.decode(),
+      ));
+      try {
+        await beautifyCapturedCanvas(rawCanvas);
+      } catch (error) {
+        console.error("피부 보정을 적용하지 못해 원본 사진으로 저장합니다.", error);
+      }
     } catch (error) {
-      console.error("피부 보정을 적용하지 못해 원본 사진으로 저장합니다.", error);
+      console.error("촬영 프레임 이미지를 읽지 못했습니다.", error);
+      setMessage("프레임을 불러오지 못했습니다. 다시 촬영해 주세요.");
+      return;
     } finally {
       captureInProgressRef.current = false;
       setIsProcessingCapture(false);
@@ -1024,19 +1021,8 @@ export default function Home() {
     finalCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     finalCtx.filter = "none";
 
-    const selectedFrameImage = selectedFilter.frameImageSrc
-      ? frameImageMapRef.current[selectedFilter.frameImageSrc] ?? null
-      : null;
-    if (overlaySnapshot.length > 0 && selectedFrameImage?.complete) {
-      overlaySnapshot.forEach((frameRect) => {
-        finalCtx.drawImage(
-          selectedFrameImage,
-          frameRect.x,
-          frameRect.y,
-          frameRect.width,
-          frameRect.height,
-        );
-      });
+    for (const { image, x, y, width, height } of overlaySnapshot) {
+      finalCtx.drawImage(image, x, y, width, height);
     }
 
     if (particleSnapshot.length > 0) {
@@ -1089,9 +1075,7 @@ export default function Home() {
     isCapturingTransition,
     playShutterSound,
     router,
-    selectedFilter.frameImageSrc,
     selectedFilter.id,
-    selectedFilter.cssFilter,
   ]);
 
   useEffect(() => {
@@ -1257,7 +1241,20 @@ export default function Home() {
       </div>
 
       <img src="/img/exhibition/wordmark.svg" alt="Bunnecho" width={298} height={48} className="pointer-events-none absolute left-[1.927%] top-[9.167%]" />
-      <ExhibitionDateMenu />
+      {windowLayouts && (
+        <DesktopWindow
+          windowId="hideout"
+          scale={desktopScale}
+          canvasHeight={desktopHeight}
+          canvasWidth={desktopWidth}
+          layout={windowLayouts.hideout}
+          zIndex={getWindowZIndex("hideout")}
+          onFocus={() => bringWindowToFront("hideout")}
+          onLayoutChange={(layout) => saveLayout("hideout", layout)}
+        >
+          <ExhibitionDateMenu />
+        </DesktopWindow>
+      )}
       {windowLayouts ? (
         <DesktopWindow
           windowId="airdrop"
@@ -1374,7 +1371,7 @@ export default function Home() {
                 hasFrameFilter &&
                 mappedOverlays.map((mappedOverlay, index) => (
                   <img
-                    key={`frame-overlay-${index}`}
+                    key={`frame-overlay-${selectedFilter.id}-${index}`}
                     ref={(node) => {
                       overlayImageRefs.current[index] = node;
                     }}
@@ -1572,6 +1569,7 @@ export default function Home() {
                     key={`frame-slot-${index}`}
                     type="button"
                     disabled={!isSelectable}
+                    aria-label={slot.label}
                     onClick={() => {
                       if (slot.filterId) {
                         toggleFilterSelection(slot.filterId);

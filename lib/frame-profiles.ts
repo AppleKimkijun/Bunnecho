@@ -1,4 +1,4 @@
-export type FrameVariantId = "plain" | "bunny" | "lop_bunny" | "cloud";
+export type FrameVariantId = "plain" | "bunny" | "lop_bunny" | "cloud" | "heart_bunny";
 
 export type FrameProfile = {
   id: FrameVariantId;
@@ -81,6 +81,21 @@ export const FRAME_PROFILES: FrameProfile[] = [
     holeSeedXRatio: 0.5,
     holeSeedYRatio: 0.62,
     holeBottomMaxRatio: 0.95,
+  },
+  {
+    id: "heart_bunny",
+    name: "하트 버니 필터",
+    frameImageSrc: "/img/frame/heart_bunny.png",
+    cssFilter: "none",
+    overlay: "transparent",
+    frameScale: 2.0,
+    frameWidthScale: 242 / 190,
+    bottomOffsetFaceRatio: 0.19,
+    frameOffsetXFaceRatio: -0.258,
+    frameOffsetYFaceRatio: -0.16,
+    holeSeedXRatio: 0.6,
+    holeSeedYRatio: 0.67,
+    holeBottomMaxRatio: 0.94,
   },
 ];
 

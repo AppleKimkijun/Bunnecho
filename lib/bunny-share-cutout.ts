@@ -131,6 +131,7 @@ function createFrameMaskCanvas(
   outputWidth: number,
   outputHeight: number,
   trimSoftFringe: boolean,
+  frameColorStrength: number,
 ) {
   const sourceCanvas = document.createElement("canvas");
   sourceCanvas.width = outputWidth;
@@ -260,16 +261,23 @@ function createFrameMaskCanvas(
     silhouetteData.data[base + 3] = alpha;
   }
 
+  const frameColorLayer = frameColorStrength > 0 ? sourceCanvas : null;
+  if (frameColorLayer) {
+    // Exclude the face opening from the frame color correction.
+    sourceCtx.globalCompositeOperation = "destination-out";
+    sourceCtx.drawImage(maskCanvas, 0, 0);
+  }
+
   const silhouetteCanvas = document.createElement("canvas");
   silhouetteCanvas.width = outputWidth;
   silhouetteCanvas.height = outputHeight;
   const silhouetteCtx = silhouetteCanvas.getContext("2d");
   if (!silhouetteCtx) {
-    return { holeMask: maskCanvas, silhouetteMask: maskCanvas };
+    return { holeMask: maskCanvas, silhouetteMask: maskCanvas, frameColorLayer };
   }
   silhouetteCtx.putImageData(silhouetteData, 0, 0);
 
-  return { holeMask: maskCanvas, silhouetteMask: silhouetteCanvas };
+  return { holeMask: maskCanvas, silhouetteMask: silhouetteCanvas, frameColorLayer };
 }
 
 function drawTintedParticle(
@@ -444,16 +452,25 @@ function drawShareCrop(
   let holeMaskCanvas: HTMLCanvasElement | null = null;
   let silhouetteMaskCanvas: HTMLCanvasElement | null = null;
   if (frameImage) {
+    const frameColorStrength =
+      photoAlreadyContainsOverlays && overlaySnapshot?.frameFilterId === "heart_bunny" ? 0.7 : 0;
     const masks = createFrameMaskCanvas(
       frameImage,
       profile,
       outputWidth,
       outputHeight,
       photoAlreadyContainsOverlays,
+      frameColorStrength,
     );
     if (masks) {
       holeMaskCanvas = masks.holeMask;
       silhouetteMaskCanvas = masks.silhouetteMask;
+      if (masks.frameColorLayer) {
+        ctx.save();
+        ctx.globalAlpha = frameColorStrength;
+        ctx.drawImage(masks.frameColorLayer, 0, 0);
+        ctx.restore();
+      }
     }
     if (!photoAlreadyContainsOverlays && holeMaskCanvas) {
       ctx.globalCompositeOperation = "destination-in";

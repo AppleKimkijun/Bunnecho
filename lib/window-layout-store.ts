@@ -16,7 +16,7 @@ export const useWindowLayoutStore = create<LayoutStore>()(
     }),
     {
       name: "bunnecho-window-layouts",
-      version: 4,
+      version: 5,
       migrate: (persisted, version) => {
         const state = persisted as Pick<LayoutStore, "layouts">;
         if (!state?.layouts) return { layouts: {} };
@@ -41,6 +41,12 @@ export const useWindowLayoutStore = create<LayoutStore>()(
         // The old auto-height observer could save a full-height particle window.
         if (layouts.particle && layouts.particle.height > 380) {
           delete layouts.particle;
+        }
+        const hideout = layouts.hideout;
+        if (version < 5 && hideout &&
+            Math.abs(hideout.x - 1626.52) < 1 && Math.abs(hideout.y - 77) < 1 &&
+            Math.abs(hideout.width - 257) < 1 && Math.abs(hideout.height - 248) < 1) {
+          delete layouts.hideout;
         }
         return { layouts };
       },
