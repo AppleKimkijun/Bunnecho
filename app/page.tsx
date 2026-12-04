@@ -1,5 +1,6 @@
 "use client";
 
+import { ExhibitionDateMenu } from "@/components/exhibition-date-menu";
 import {
   useCallback,
   useEffect,
@@ -1256,6 +1257,7 @@ export default function Home() {
       </div>
 
       <img src="/img/exhibition/wordmark.svg" alt="Bunnecho" width={298} height={48} className="pointer-events-none absolute left-[1.927%] top-[9.167%]" />
+      <ExhibitionDateMenu />
       {windowLayouts ? (
         <DesktopWindow
           windowId="airdrop"

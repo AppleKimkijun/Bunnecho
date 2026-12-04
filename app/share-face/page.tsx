@@ -4,7 +4,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { getShareFaceBubbleSize } from "@/lib/share-face-size";
 import {
@@ -13,15 +12,10 @@ import {
   visiblePixelsOverlap,
   type AlphaShape,
 } from "@/lib/share-face-collision";
-import {
-  getSharedFacesServerSnapshot,
-  listSharedFaces,
-  removeSharedFace,
-  subscribeSharedFaces,
-  upsertSharedFaces,
-  type SharedFaceCutout,
-  type SharedFaceItem,
-} from "@/lib/shared-face-store";
+import { getDefaultExhibitionDate } from "@/lib/exhibition-dates";
+import type { SharedFaceCutout, SharedFaceItem } from "@/lib/shared-face-store";
+
+type ExhibitionPhoto = { id: string; photoId: string; date: string; cutouts: SharedFaceCutout[] };
 
 const BG_URL = "/img/background/share-face-snow.gif";
 
@@ -197,11 +191,9 @@ function resolveBubblePairCollisions(
 }
 
 export default function ShareFacePage() {
-  const sharedFaces = useSyncExternalStore(
-    subscribeSharedFaces,
-    listSharedFaces,
-    getSharedFacesServerSnapshot,
-  );
+  const [sharedFaces, setSharedFaces] = useState<SharedFaceItem[]>([]);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const photos = useRef(new Map<string, ExhibitionPhoto>());
 
   const [connectionStatus, setConnectionStatus] = useState("");
   const seenPhoto = useRef("0-0");
@@ -212,14 +204,28 @@ export default function ShareFacePage() {
     const { signal } = controller;
 
     async function syncPhotos() {
+      const selection = await fetch("/api/exhibition?selection=1", { signal });
+      if (!selection.ok) throw new Error("전시 날짜를 불러오지 못했습니다.");
+      const { date } = await selection.json() as { date: string };
       while (!signal.aborted) {
         const response = await fetch(`/api/exhibition?after=${seenPhoto.current}`, { signal });
         if (!response.ok) throw new Error("전시 사진을 불러오지 못했습니다.");
-        const photo: { id: string; photoId: string; cutouts: SharedFaceCutout[] } | null = await response.json();
-        if (!photo || signal.aborted) return;
-        upsertSharedFaces(photo.photoId, photo.cutouts);
+        const photo: ExhibitionPhoto | null = await response.json();
+        if (signal.aborted) return;
+        if (!photo) break;
+        photos.current.set(photo.photoId, photo);
         seenPhoto.current = photo.id;
       }
+      if (signal.aborted) return;
+      const day = date ?? getDefaultExhibitionDate();
+      setSelectedDate(day);
+      setSharedFaces([...photos.current.values()].filter((photo) => photo.date === day).flatMap((photo) => {
+        const createdAt = new Date(Number(photo.id.split("-")[0])).toISOString();
+        return photo.cutouts.map(({ dataUrl, frameIndices }) => {
+          const indices = [...new Set(frameIndices)].sort((a, b) => a - b);
+          return { id: `${photo.photoId}:${indices.join("+")}`, photoId: photo.photoId, dataUrl, frameIndices: indices, createdAt };
+        });
+      }));
     }
 
     async function subscribe() {
@@ -488,7 +494,7 @@ export default function ShareFacePage() {
       return;
     }
 
-    removeSharedFace(id);
+    setSharedFaces((current) => current.filter((face) => face.id !== id));
     bubblesRef.current = bubblesRef.current.filter(
       (bubble) => bubble.id !== id,
     );
@@ -502,6 +508,7 @@ export default function ShareFacePage() {
   return (
     <main
       ref={containerRef}
+      data-exhibition-date={selectedDate ?? undefined}
       className="fixed inset-0 h-[100dvh] w-full overflow-hidden bg-[#f4e8eb]"
     >
       <img src="/img/exhibition/wordmark.svg" alt="Bunnecho" width={271} height={44} className="pointer-events-none absolute left-[4%] top-[4.5%] z-10 h-auto w-[clamp(145px,24vw,400px)] brightness-0 invert" />
@@ -522,7 +529,8 @@ export default function ShareFacePage() {
 
       {bubbles.length > 0 ? (
         <div
-          className="absolute inset-0 z-10"
+          key={selectedDate}
+          className="absolute inset-0 z-10 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300"
           onPointerMove={(event) => {
             updateHoveredBubble(event.clientX, event.clientY);
           }}

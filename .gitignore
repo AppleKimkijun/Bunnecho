@@ -10,3 +10,8 @@ next-env.d.ts
 # Env (secrets)
 .env
 .env.*
+
+# Local tooling and build output
+*.tsbuildinfo
+.vercel/
+*.log
