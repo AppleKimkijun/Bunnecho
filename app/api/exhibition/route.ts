@@ -4,11 +4,12 @@ export const maxDuration = 60;
 
 const namespace = process.env.NODE_ENV === "development" ? "bunnecho:exhibition:local" : "bunnecho:exhibition";
 const key = `${namespace}:photos`;
+const archive = `${namespace}:archived-photos`;
 const channel = `${namespace}:updates`;
 const maxBytes = 2_000_000;
 const headers = { "Cache-Control": "private, no-store" };
 
-const deleteCutout = `
+const hideCutout = `
 local photoId, cutoutId = ARGV[1], ARGV[2]
 local entries, remaining, removed = {}, {}, false
 
@@ -16,7 +17,7 @@ for _, entry in ipairs(redis.call('XRANGE', KEYS[1], '-', '+')) do
   local photo = cjson.decode(entry[2][2])
   local storedId = photo.photoId or entry[1]
   if storedId == photoId then
-    table.insert(entries, entry[1])
+    table.insert(entries, entry)
     remaining = {}
     for _, cutout in ipairs(photo.cutouts or photo) do
       local indices, seen = {}, {}
@@ -38,8 +39,14 @@ end
 
 if not removed then return 0 end
 local photo = cjson.encode({photoId = photoId, cutouts = remaining})
-redis.call('XDEL', KEYS[1], unpack(entries))
+-- Preserve the full payload under its original stream ID, which contains the share timestamp.
+for _, entry in ipairs(entries) do
+  redis.call('HSETNX', KEYS[2], entry[1], entry[2][2])
+end
 local id = redis.call('XADD', KEYS[1], '*', 'photo', photo)
+for _, entry in ipairs(entries) do
+  redis.call('XDEL', KEYS[1], entry[1])
+end
 redis.call('PUBLISH', ARGV[3], id)
 return 1
 `;
@@ -83,7 +90,7 @@ async function run(request: Request, action: "read" | "publish" | "delete") {
     const id = params.get("id") ?? "";
     const match = /^([\w-]{1,80})(?::(-?\d{1,16}(?:\+-?\d{1,16}){0,7}))?$/.exec(id);
     if (!match) return json({ error: "잘못된 컷아웃 ID입니다." }, 400);
-    command = ["EVAL", deleteCutout, 1, key, match[1], match[2] ?? "", channel];
+    command = ["EVAL", hideCutout, 2, key, archive, match[1], match[2] ?? "", channel];
   }
   if (action === "publish") {
     const reader = request.body?.getReader();
