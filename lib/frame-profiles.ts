@@ -92,7 +92,7 @@ export const FRAME_PROFILES: FrameProfile[] = [
     frameWidthScale: 242 / 190,
     bottomOffsetFaceRatio: 0.19,
     frameOffsetXFaceRatio: -0.258,
-    frameOffsetYFaceRatio: -0.16,
+    frameOffsetYFaceRatio: -0.19,
     holeSeedXRatio: 0.6,
     holeSeedYRatio: 0.67,
     holeBottomMaxRatio: 0.94,
